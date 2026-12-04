@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Graph Pro 🐸</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+    <link rel="stylesheet" href="styles.css">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="frogicon.png">
+    <meta name="theme-color" content="#9ed5a0">
+</head>
+<body>
+
+    <!-- MOTIVATION BAR -->
+    <div id="motivationBar" class="motivation-bar">
+        <span id="motivationText"></span>
+        <button id="bannerClose" class="btn-close-banner" aria-label="Dismiss">×</button>
+    </div>
+
+    <div class="container">
+
+        <!-- HEADER -->
+        <header class="header">
+            <h1>✨ Daily Graph Pro ✨</h1>
+            <p id="currentDate" class="date-display"></p>
+
+            <div class="header-tools">
+                <label class="switch">
+                    <input id="darkModeToggle" type="checkbox">
+                    <span>🌙 Dark</span>
+                </label>
+
+                <div class="header-progress">
+                    <div id="progressCount">0/0 tasks complete</div>
+                    <div class="progress-wrap">
+                        <div class="progress-bar"><div id="progressBarFill" class="progress-fill"></div></div>
+                        <span id="progressLabel">0%</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="main-stack">
+
+            <!-- GRAPH -->
+            <section class="pond-card trend-card">
+                <div class="card-header">
+                    <h2>Daily Graph 📈</h2>
+                    <div id="analyticsPanel" class="analytics-panel"></div>
+                </div>
+
+                <div class="day-nav">
+                    <button id="prevDayBtn" class="btn-pond small-btn" aria-label="Previous day">◀</button>
+                    <input type="date" id="viewDateInput" class="time-picker" aria-label="Day to view and log">
+                    <button id="nextDayBtn" class="btn-pond small-btn" aria-label="Next day">▶</button>
+                    <button id="todayBtn" class="btn-pond small-btn">Today</button>
+                </div>
+
+                <div class="chart-container">
+                    <canvas id="healthChart"></canvas>
+                </div>
+
+                <div id="healthInsights" class="insight-box">
+                    <h3>🌸 Gentle Pattern Insights</h3>
+                    <ul><li>Log health data to begin seeing supportive patterns.</li></ul>
+                </div>
+            </section>
+
+            <!-- DAILY CHECKLIST -->
+            <section class="pond-card checklist-card">
+                <div class="card-header">
+                    <h2>Daily Checklist ✅</h2>
+                    <span id="checklistCount" class="count-badge">0 / 0</span>
+                </div>
+
+                <p class="helper-text">
+                    Tasks repeat every day: they uncheck themselves at midnight. Each check-off is
+                    plotted on the graph as "Checklist %".
+                </p>
+
+                <div class="input-stack">
+                    <div class="input-row">
+                        <select id="globalCategory" class="category-select" aria-label="Category"></select>
+                        <select id="priorityInput" class="priority-select" aria-label="Priority">
+                            <option value="Low">Low 🌱</option>
+                            <option value="Medium" selected>Med 🌿</option>
+                            <option value="High">High 🔥</option>
+                        </select>
+                    </div>
+                    <div class="input-row">
+                        <input type="text" id="globalTaskText" placeholder="Add a task..." aria-label="Task">
+                        <button id="globalAddBtn" class="btn-pond">Add</button>
+                    </div>
+                </div>
+
+                <div id="tasksContainer"></div>
+            </section>
+
+            <!-- TIME -->
+            <section class="pond-card">
+                <div class="card-header">
+                    <h2>Log Time ⏰</h2>
+                    <div class="time-control-row">
+                        <input type="time" id="manualTimeInput" class="time-picker" aria-label="Log time">
+                        <button id="resetTimeBtn" class="btn-pond small-btn">Now</button>
+                    </div>
+                </div>
+                <p class="helper-text">
+                    Entries are saved to the day shown above the graph, at this time.
+                    Change either one before logging past entries.
+                </p>
+            </section>
+
+            <!-- MOODS -->
+            <section class="pond-card">
+                <h2>How are you feeling? 🐸</h2>
+                <div class="mood-options">
+                    <button class="mood-btn" data-mood="Happy" title="Happy">😊</button>
+                    <button class="mood-btn" data-mood="Calm" title="Calm">😌</button>
+                    <button class="mood-btn" data-mood="Focused" title="Focused">🧐</button>
+                    <button class="mood-btn" data-mood="Tired" title="Tired">😴</button>
+                    <button class="mood-btn" data-mood="Grumpy" title="Grumpy">😠</button>
+                    <button class="mood-btn" data-mood="Confused" title="Confused">😕</button>
+                    <button class="mood-btn" data-mood="Angry" title="Angry">😡</button>
+                    <button class="mood-btn" data-mood="Sad" title="Sad">😢</button>
+                    <button class="mood-btn" data-mood="Crying" title="Crying">😭</button>
+                    <button class="mood-btn" data-mood="Manic" title="Manic">🤪</button>
+                </div>
+            </section>
+
+            <!-- STATS -->
+            <section class="pond-card">
+                <h2>Stats Tracker 🩸🥣💉</h2>
+                <div class="input-row">
+                    <input type="number" id="sugarInput" placeholder="mg/dL">
+                    <button id="addSugarBtn" class="btn-pond">Log Glucose</button>
+                </div>
+                <div class="input-row">
+                    <input type="number" id="carbInput" placeholder="Grams carbs">
+                    <button id="addCarbBtn" class="btn-pond">Log Carbs</button>
+                </div>
+                <div class="input-row">
+                    <input type="number" step="0.1" id="insulinInput" placeholder="Insulin units">
+                    <button id="addInsulinBtn" class="btn-pond">Log Insulin</button>
+                </div>
+            </section>
+
+            <!-- SLEEP -->
+            <section class="pond-card sleep-card">
+                <h2>Sleep Tracker 😴</h2>
+                <div class="input-row">
+                    <input type="number" step="0.25" id="sleepHoursInput" placeholder="Hours slept" min="0">
+                </div>
+                <div class="sleep-quality-row">
+                    <button data-sleep="Bad" class="mini-btn">Bad 😵</button>
+                    <button data-sleep="Good" class="mini-btn">Good 😌</button>
+                    <button data-sleep="Great" class="mini-btn">Great ✨</button>
+                </div>
+            </section>
+
+            <!-- STRESS / ENERGY -->
+            <section class="pond-card">
+                <h2>Mind + Energy 🧠⚡</h2>
+                <div class="metric-group">
+                    <h3>Stress</h3>
+                    <div class="button-grid">
+                        <button data-stress="Calm" class="mini-btn">Calm 😌</button>
+                        <button data-stress="Mild" class="mini-btn">Mild 🙂</button>
+                        <button data-stress="Moderate" class="mini-btn">Moderate 😬</button>
+                        <button data-stress="High" class="mini-btn">High 😵</button>
+                        <button data-stress="Extreme" class="mini-btn">Extreme 🤯</button>
+                    </div>
+                </div>
+                <div class="metric-group">
+                    <h3>Energy</h3>
+                    <div class="button-grid">
+                        <button data-energy="Exhausted" class="mini-btn">Exhausted 🪫</button>
+                        <button data-energy="Low" class="mini-btn">Low 😴</button>
+                        <button data-energy="Okay" class="mini-btn">Okay 🙂</button>
+                        <button data-energy="Good" class="mini-btn">Good ⚡</button>
+                        <button data-energy="Energetic" class="mini-btn">Energetic 🚀</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SYMPTOMS -->
+            <section class="pond-card">
+                <h2>Symptoms 🩺</h2>
+                <div class="button-grid">
+                    <button data-symptom="Brain Fog" class="mini-btn">Brain Fog 🌫️</button>
+                    <button data-symptom="Headache" class="mini-btn">Headache 🤕</button>
+                    <button data-symptom="Shaky" class="mini-btn">Shaky 🫨</button>
+                    <button data-symptom="Anxious" class="mini-btn">Anxious 😰</button>
+                    <button data-symptom="Nauseous" class="mini-btn">Nauseous 🤢</button>
+                    <button data-symptom="Exhausted" class="mini-btn">Exhausted 😵</button>
+                </div>
+            </section>
+
+            <!-- EXERCISE -->
+            <section class="pond-card">
+                <h2>Exercise 🏃</h2>
+                <div class="input-row">
+                    <input type="number" id="exerciseMinutesInput" placeholder="Minutes" min="1">
+                </div>
+                <div class="button-grid">
+                    <button data-exercise="Walk" data-intensity="Low" class="mini-btn">Walk 🚶</button>
+                    <button data-exercise="Gym" data-intensity="High" class="mini-btn">Gym 🏋️</button>
+                    <button data-exercise="Yoga" data-intensity="Low" class="mini-btn">Yoga 🧘</button>
+                    <button data-exercise="Cardio" data-intensity="High" class="mini-btn">Cardio ❤️</button>
+                </div>
+            </section>
+
+            <!-- HYDRATION -->
+            <section class="pond-card">
+                <div class="card-header">
+                    <h2>Hydration 💧</h2>
+                    <div class="inline-controls">
+                        <span id="waterCountText" class="count-badge">0 / 8</span>
+                        <button id="clearWaterBtn" class="btn-util pink-util">Clear</button>
+                    </div>
+                </div>
+                <div class="droplet-container">
+                    <button class="drop-btn" aria-label="Glass 1">💧</button>
+                    <button class="drop-btn" aria-label="Glass 2">💧</button>
+                    <button class="drop-btn" aria-label="Glass 3">💧</button>
+                    <button class="drop-btn" aria-label="Glass 4">💧</button>
+                    <button class="drop-btn" aria-label="Glass 5">💧</button>
+                    <button class="drop-btn" aria-label="Glass 6">💧</button>
+                    <button class="drop-btn" aria-label="Glass 7">💧</button>
+                    <button class="drop-btn" aria-label="Glass 8">💧</button>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- ACHIEVEMENT BAR -->
+    <footer id="historyFooter" class="achievement-bar collapsed">
+        <div class="bar-header">
+            <div class="centered-controls">
+                <button id="historyToggle" class="btn-util">Achievements ▼</button>
+                <button id="exportExcelBtn" class="btn-util export-btn">Export</button>
+                <button id="resetPondBtn" class="btn-util">Clear Day</button>
+                <button id="clearHistoryBtn" class="btn-util danger-util">Reset All</button>
+            </div>
+        </div>
+
+        <div class="achievement-content achievement-grid">
+            <div class="achieve-col">
+                <h4>Tasks Done ✅</h4>
+                <div id="dailyHistoryList" class="history-list"></div>
+            </div>
+            <div class="achieve-col">
+                <h4>Tracker History 🩸🧠😴</h4>
+                <div id="moodHistoryList" class="history-list"></div>
+            </div>
+            <div class="achieve-col">
+                <h4>Symptoms 🩺</h4>
+                <div id="symptomHistoryList" class="history-list"></div>
+            </div>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+    <script>
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("service-worker.js").catch(function () {});
+        }
+    </script>
+</body>
+</html>
