@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
   <div class="app">
@@ -59,6 +59,14 @@
       <main class="card">
         <div id="tasksContainer"></div>
       </main>
+
+      <section class="card" aria-labelledby="pondAvgTitle">
+        <div class="card-head">
+          <h2 id="pondAvgTitle">Today's Pond Averages</h2>
+          <span class="muted small">from Progress Pond</span>
+        </div>
+        <div id="pondAverages"></div>
+      </section>
 
       <section id="eveningReviewCard" class="card" aria-labelledby="eveningTitle">
         <div class="card-head">
@@ -341,8 +349,8 @@
   <script src="vendor/chart.umd.min.js"></script>
   <script src="vendor/exceljs.min.js"></script>
   <script src="vendor/FileSaver.min.js"></script>
-  <script src="app.js?v=9"></script>
-  <script src="pond.js?v=9"></script>
+  <script src="app.js?v=10"></script>
+  <script src="pond.js?v=10"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('service-worker.js').catch(() => {});

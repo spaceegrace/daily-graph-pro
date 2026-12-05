@@ -21,6 +21,10 @@ A category only appears once it has a task. Add tasks from the top bar: pick a c
 Tick tasks off, double-click to edit, and watch the frog hop along the progress bar.
 Evening Review can export today's PDF, delete completed tasks, or clear the list.
 
+**🐸 Today's Pond Averages** (below the task list) brings today's Progress Pond data into Today, as collapsible sections with cute emojis:
+🩸 average glucose (high, low, time in range, stability) · 😊 average mood (plus stress and energy) · 🌿 hops still to go and done · 💧 hydration out of 8 glasses · 😴 sleep · 🏃 movement · 🥣 carbs & insulin · 🩺 symptoms (when logged).
+Which sections are open is remembered.
+
 ### 🪷 Progress Pond
 * **Pond Trends graph** (Chart.js): glucose, carbs, insulin, water, mood, stress, energy, sleep hours and quality, and exercise. Axes only appear for data you've logged.
 * Average, high, low and stability score, plus **Gentle Pattern Insights**

@@ -326,7 +326,7 @@ function h(tag, props = {}, ...children) {
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
     else e.setAttribute(k, v === true ? '' : v);
   }
-  children.flat().forEach(c => { if (c != null) e.append(c); });
+  children.flat(Infinity).forEach(c => { if (c != null) e.append(c); });
   return e;
 }
 
@@ -384,6 +384,118 @@ function renderToday() {
         : null,
       h('div', { class: 'add-task-row' }, input, h('button', { class: 'btn small', type: 'button', text: 'Add', onclick: add }))));
   });
+}
+
+/* ---------- Today's Pond Averages (from Progress Pond) ---------- */
+
+const PRIORITY_EMOJI = { High: '🔥', Medium: '🌿', Low: '🌱' };
+
+// Collapsible section; which ones are open is remembered.
+function avgSection(id, emoji, title, value, body) {
+  const openList = state.settings.openAverages || ['glucose', 'mood', 'hops', 'water'];
+  const d = h('details', { class: 'avg-section', open: openList.includes(id) },
+    h('summary', {},
+      h('span', { class: 'avg-emoji', 'aria-hidden': 'true', text: emoji }),
+      h('span', { class: 'avg-title', text: title }),
+      h('span', { class: `avg-value${value ? '' : ' none'}`, text: value || 'Not logged yet 🌱' })),
+    h('div', { class: 'avg-body' }, body));
+  d.addEventListener('toggle', () => {
+    const set = new Set(state.settings.openAverages || ['glucose', 'mood', 'hops', 'water']);
+    if (d.open) set.add(id); else set.delete(id);
+    state.settings.openAverages = [...set];
+    saveData();
+  });
+  return d;
+}
+
+function renderPondAverages() {
+  const box = $('#pondAverages');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!window.ProgressPond || !window.ProgressPond.dayAverages) {
+    box.append(h('p', { class: 'muted small', text: 'Progress Pond is still loading...' }));
+    return;
+  }
+  const a = window.ProgressPond.dayAverages(dateKey());
+  const tip = (text) => h('p', { class: 'muted small', text });
+  const note = (text) => h('p', { class: 'avg-note', text });
+
+  // 🩸 Glucose
+  const g = a.glucose;
+  box.append(avgSection('glucose', '🩸', 'Average glucose', g ? `${g.avg} mg/dL` : '',
+    g ? [
+      h('div', { class: 'avg-chips' },
+        h('span', { class: 'avg-chip', text: `⬆️ High ${g.high}` }),
+        h('span', { class: 'avg-chip', text: `⬇️ Low ${g.low}` }),
+        h('span', { class: 'avg-chip', text: `🎯 ${g.inRange}% in range` }),
+        h('span', { class: 'avg-chip', text: `🌊 Stability ${g.stability}%` }),
+        h('span', { class: 'avg-chip', text: `🧪 ${g.count} reading${g.count === 1 ? '' : 's'}` })),
+      note(g.inRange === 100 ? 'All readings in range today! Hoppy days 🐸✨'
+        : g.inRange >= 70 ? 'Mostly in range, nice and steady 🌿'
+        : 'A bumpy pond today. Be gentle with yourself 💗')
+    ] : tip('Log glucose in the Progress Pond tab to see your daily average 🩸')));
+
+  // 😊 Mood (+ stress & energy)
+  const m = a.mood;
+  const moodBody = [];
+  if (m) {
+    moodBody.push(
+      h('p', {}, `Mostly feeling ${m.emoji} `, h('strong', { text: m.label }), ` (average ${m.avg}/10)`),
+      h('div', { class: 'avg-chips' }, m.logged.map(x => h('span', { class: 'avg-chip', title: x.name, text: `${x.emoji} ${x.time}` }))));
+  } else moodBody.push(tip('Tap a mood frog in Progress Pond to track how you feel 🐸'));
+  if (a.stress) moodBody.push(h('p', { text: `🧠 Stress: mostly ${a.stress.label} (${a.stress.avg}/10)` }));
+  if (a.energy) moodBody.push(h('p', { text: `⚡ Energy: mostly ${a.energy.label} (${a.energy.avg}/10)` }));
+  box.append(avgSection('mood', m ? m.emoji : '😊', 'Average mood', m ? `${m.emoji} ${m.label}` : '', moodBody));
+
+  // 🌿 Hops
+  const hp = a.hops;
+  const hopsValue = hp.open.length || hp.done.length ? `${hp.open.length} to go · ${hp.done.length} done` : '';
+  box.append(avgSection('hops', '🌿', 'Hops', hopsValue, [
+    hp.open.length
+      ? [h('p', { class: 'muted small', text: `Still to hop (${hp.open.length}):` }),
+         h('ul', {}, hp.open.map(x => h('li', { text: `${PRIORITY_EMOJI[x.priority] || '🌿'} ${x.text}` })))]
+      : (hp.done.length ? note('Every hop done! Ribbit ribbit 🎉🐸') : tip('Add hops in the Progress Pond tab 🌿')),
+    hp.done.length
+      ? [h('p', { class: 'muted small', text: `Hopped today (${hp.done.length}):` }),
+         h('ul', {}, hp.done.map(x => h('li', { text: `🐸 ${x.text}${x.priority ? ' ' + PRIORITY_EMOJI[x.priority] : ''} · ${x.time}` })))]
+      : null
+  ]));
+
+  // 💧 Hydration
+  const w = a.water;
+  const drops = h('div', { class: 'droplets', 'aria-label': `${w.glasses} of ${w.goal} glasses` },
+    Array.from({ length: Math.max(w.goal, w.glasses) }, (_, i) =>
+      h('span', { class: i < w.glasses ? '' : 'empty-drop', text: '💧' })));
+  box.append(avgSection('water', '💧', 'Hydration', w.glasses ? `${w.glasses} / ${w.goal} glasses` : '', [
+    drops,
+    w.glasses >= w.goal ? note('Fully hydrated froggy! 🐸💦')
+      : w.glasses ? note(`${w.goal - w.glasses} more glass${w.goal - w.glasses === 1 ? '' : 'es'} to fill your pond 💧`)
+      : tip('Tap the droplets in Progress Pond as you drink 💧')
+  ]));
+
+  // 😴 Sleep
+  const sl = a.sleep;
+  box.append(avgSection('sleep', '😴', 'Sleep', sl ? `${sl.avg} hrs` : '',
+    sl ? [h('p', { text: `Sleep quality: ${sl.quality} ${({ Bad: '😵', Good: '😌', Great: '✨' })[sl.quality] || ''}` }),
+          note(sl.avg >= 7 ? 'Well-rested little frog 🌙' : 'A short night. Maybe a cozy early bedtime? 🛌')]
+       : tip('Log your sleep in Progress Pond 🌙')));
+
+  // 🏃 Movement
+  const ex = a.exercise;
+  box.append(avgSection('exercise', '🏃', 'Movement', ex ? `${ex.minutes} min` : '',
+    ex ? [h('p', { text: `🏅 ${ex.types}` }), note(ex.minutes >= 30 ? 'Leaping along! 💙' : 'Every hop counts 🐸')]
+       : tip('Log a walk, yoga, gym or cardio in Progress Pond 🏃')));
+
+  // 🥣 Carbs & insulin
+  const f = a.food;
+  box.append(avgSection('food', '🥣', 'Carbs & insulin', f ? `${f.carbs} g · ${f.insulin} u` : '',
+    f ? h('div', { class: 'avg-chips' },
+          h('span', { class: 'avg-chip', text: `🥣 ${f.carbs} g carbs (${f.carbEntries})` }),
+          h('span', { class: 'avg-chip', text: `💉 ${f.insulin} units (${f.doses} dose${f.doses === 1 ? '' : 's'})` }))
+      : tip('Log carbs and insulin in Progress Pond 🥣💉')));
+
+  // 🩺 Symptoms (only when logged)
+  if (a.symptoms) box.append(avgSection('symptoms', '🩺', 'Symptoms', a.symptoms, tip('Rest up and take care 💗')));
 }
 
 function renderEveningReview() {
@@ -1085,6 +1197,7 @@ function switchTab(name) {
     $(`#panel-${tab.dataset.tab}`).hidden = !on;
   });
   if (name === 'history') renderHistory();
+  if (name === 'today') renderPondAverages();
   if (name === 'pond' && window.ProgressPond) window.ProgressPond.refresh();
 }
 
@@ -1094,6 +1207,7 @@ function renderAll() {
   renderToday();
   renderProgress();
   renderEveningReview();
+  renderPondAverages();
   renderPickList();
   renderBrainNotes();
   if (activeTab === 'history') renderHistory();
@@ -1244,6 +1358,7 @@ function initEvents() {
 
 function init() {
   initEvents();
+  document.addEventListener('pond:changed', renderPondAverages);
   if (!rolloverIfNeeded()) { snapshotInto(dateKey()); saveData(); renderAll(); }
 }
 

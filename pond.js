@@ -96,6 +96,7 @@
         resetTimePicker();
         setupButtons();
         renderAll();
+        document.dispatchEvent(new CustomEvent("pond:changed"));
     });
 
     function loadStorage() {
@@ -116,6 +117,8 @@
     function saveAndRefresh() {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(pondData));
         renderAll();
+        // Let the Today tab refresh its Pond Averages.
+        document.dispatchEvent(new CustomEvent("pond:changed"));
     }
 
     // A different frog quote every time the app opens (never the same one twice in a row).
@@ -184,6 +187,7 @@
             if (e.key !== STORAGE_KEY) return;
             loadStorage();
             renderAll();
+            document.dispatchEvent(new CustomEvent("pond:changed"));
         });
 
         setClick("bannerClose", function () {
@@ -1287,6 +1291,85 @@ function renderInsightPanel() {
         return { completed: completed, open: open };
     }
 
+    // Label whose score is closest to the given average (e.g. avg mood 8.6 -> "Happy").
+    function nearestLabel(scores, value) {
+        var best = null, gap = Infinity;
+        Object.keys(scores).forEach(function (k) {
+            var d = Math.abs(scores[k] - value);
+            if (d < gap) { gap = d; best = k; }
+        });
+        return best;
+    }
+
+    function round1(n) { return Math.round(n * 10) / 10; }
+
+    // Averages for one day, for the Today tab's "Pond Averages" sections.
+    function dayAverages(dayKey) {
+        var logs = logsBetween(dayKey, dayKey);
+        var out = { dayKey: dayKey };
+
+        var sugars = logs.sugarLog.map(function (s) { return Number(s.val); }).filter(function (v) { return v > 0; });
+        if (sugars.length) {
+            var stats = calculateDailyStats(logs.sugarLog);
+            out.glucose = {
+                avg: stats.avg, high: stats.max, low: stats.min, stability: stats.stability, count: sugars.length,
+                inRange: Math.round(sugars.filter(function (v) { return v >= 70 && v <= 180; }).length / sugars.length * 100)
+            };
+        }
+
+        if (logs.moodLog.length) {
+            var moodAvg = average(logs.moodLog, function (m) { return moodScores[m.val]; });
+            var mostly = nearestLabel(moodScores, moodAvg);
+            out.mood = {
+                avg: round1(moodAvg), label: mostly, emoji: moodEmojis[mostly],
+                logged: sortByLoggedTime(logs.moodLog).map(function (m) { return { emoji: m.icon || moodEmojis[m.val] || "", name: m.val, time: getTime(m.fullDate) }; })
+            };
+        }
+        if (logs.stressLog.length) {
+            var stressAvg = average(logs.stressLog, function (s) { return s.score || stressScores[s.val]; });
+            out.stress = { avg: round1(stressAvg), label: nearestLabel(stressScores, stressAvg), count: logs.stressLog.length };
+        }
+        if (logs.energyLog.length) {
+            var energyAvg = average(logs.energyLog, function (e) { return e.score || energyScores[e.val]; });
+            out.energy = { avg: round1(energyAvg), label: nearestLabel(energyScores, energyAvg), count: logs.energyLog.length };
+        }
+
+        var today = dayKey === todayKey();
+        out.hops = {
+            done: logs.history.map(function (h) {
+                var m = /^\[(High|Medium|Low)\]\s*/.exec(h.text || "");
+                return { text: m ? h.text.slice(m[0].length) : h.text, priority: m ? m[1] : "", time: getTime(h.fullDate) };
+            }),
+            open: today ? (pondData.daily || []).map(function (g) { return { text: g.text, priority: g.priority }; }) : []
+        };
+
+        var glasses = logs.waterLog.reduce(function (m, w) { return Math.max(m, Number(w.val) || 0); }, 0);
+        if (today) glasses = Math.max(glasses, Number(pondData.waterCount) || 0);
+        out.water = { glasses: glasses, goal: 8 };
+
+        if (logs.sleepLog.length) {
+            var last = sortByLoggedTime(logs.sleepLog).slice(-1)[0];
+            out.sleep = {
+                avg: round1(average(logs.sleepLog, function (s) { return s.sleepHours || s.val; })),
+                quality: last.sleepQuality, count: logs.sleepLog.length
+            };
+        }
+        if (logs.exerciseLog.length) {
+            out.exercise = {
+                minutes: sum(logs.exerciseLog, function (e) { return e.duration; }),
+                types: countBy(logs.exerciseLog, function (e) { return e.exerciseType; })
+            };
+        }
+        if (logs.carbLog.length || logs.insulinLog.length) {
+            out.food = {
+                carbs: sum(logs.carbLog, function (c) { return c.val; }), carbEntries: logs.carbLog.length,
+                insulin: round1(sum(logs.insulinLog, function (i) { return i.val; })), doses: logs.insulinLog.length
+            };
+        }
+        if (logs.symptomLog.length) out.symptoms = countBy(logs.symptomLog, function (s) { return s.symptom; });
+        return out;
+    }
+
     // Draws the trend graph for a date range into a visible canvas (History tab).
     function renderRangeChart(canvas, startKey, endKey) {
         if (!canvas || typeof Chart === "undefined") return null;
@@ -1624,6 +1707,7 @@ function renderInsightPanel() {
         },
         pdfReport: pdfReport,
         rangeSummary: rangeSummary,
+        dayAverages: dayAverages,
         hopsBetween: hopsBetween,
         renderRangeChart: renderRangeChart,
         daysWithData: daysWithData,
