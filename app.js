@@ -622,10 +622,17 @@ function rangeLabel(period, range) {
   return formatLongDate(range.start);
 }
 
+// Days with Progress Pond tracker data (empty if the Progress Pond tab isn't loaded).
+function pondDays() {
+  return window.ProgressPond && window.ProgressPond.daysWithData ? window.ProgressPond.daysWithData() : [];
+}
+
 function renderSummaryRange() {
   const period = selectedPeriod();
   const range = periodRange(period, viewedDay);
-  const n = recordedDays().filter(d => d >= range.start && d <= range.end).length;
+  const days = new Set(recordedDays());
+  if ($('#optPond').checked) pondDays().forEach(d => days.add(d));
+  const n = [...days].filter(d => d >= range.start && d <= range.end).length;
   $('#summaryRange').textContent = `${rangeLabel(period, range)} · ${n} recorded day${n === 1 ? '' : 's'}`;
   $('#downloadPdf').disabled = n === 0;
   $('#optTasks').closest('label').hidden = period === 'daily';
@@ -781,6 +788,23 @@ function generatePdf(summary, opts) {
     }
   }
 
+  // Progress Pond graph + summary (optional)
+  if (summary.pondRequested) {
+    const pond = summary.pond;
+    const imgH = pond ? CW * pond.height / pond.width : 0;
+    ensure(imgH + 60); // keep the heading with the graph
+    heading('Progress Pond');
+    if (!pond) {
+      para('No Progress Pond data was logged in this period.', 10, 'italic', MUTED);
+    } else {
+      doc.setDrawColor(...LINE); doc.setLineWidth(0.75);
+      doc.addImage(pond.image, 'PNG', M, y, CW, imgH);
+      doc.roundedRect(M, y, CW, imgH, 4, 4, 'S');
+      y += imgH + 10;
+      pond.lines.forEach(line => para(line, 10));
+    }
+  }
+
   // Task details
   const showTasks = summary.period === 'daily' || opts.includeTasks;
   if (showTasks || opts.includeActivity) {
@@ -850,7 +874,18 @@ function downloadPdf(period, key, opts, status) {
     return;
   }
   const summary = buildSummary(period, key);
-  if (!summary.days.length && !(opts.includeNotes && summary.notes.length)) { status.textContent = 'Nothing recorded in this period.'; return; }
+  summary.pondRequested = !!opts.includePond;
+  if (opts.includePond) {
+    if (!window.ProgressPond || !window.Chart) { status.textContent = 'Progress Pond graph is unavailable (chart library failed to load).'; return; }
+    try {
+      summary.pond = window.ProgressPond.pdfReport(summary.range.start, summary.range.end);
+    } catch (e) {
+      console.error(e);
+      status.textContent = 'Could not draw the Progress Pond graph.';
+      return;
+    }
+  }
+  if (!summary.days.length && !(opts.includeNotes && summary.notes.length) && !summary.pond) { status.textContent = 'Nothing recorded in this period.'; return; }
   try {
     generatePdf(summary, opts);
     status.textContent = 'PDF downloaded.';
@@ -864,14 +899,15 @@ function onDownloadPdf() {
   downloadPdf(selectedPeriod(), viewedDay, {
     includeTasks: $('#optTasks').checked,
     includeActivity: $('#optActivity').checked,
-    includeNotes: $('#optBrainDump').checked
+    includeNotes: $('#optBrainDump').checked,
+    includePond: $('#optPond').checked
   }, $('#summaryStatus'));
 }
 
 // Evening Review "Export PDF": today's daily summary plus today's brain dump notes.
 function onExportToday() {
   snapshotInto(dateKey());
-  downloadPdf('daily', dateKey(), { includeActivity: true, includeNotes: true }, $('#eveningStatus'));
+  downloadPdf('daily', dateKey(), { includeActivity: true, includeNotes: true, includePond: $('#optPondEvening').checked }, $('#eveningStatus'));
 }
 
 /* ---------- Tabs ---------- */
@@ -956,6 +992,18 @@ function initEvents() {
   $('#histDate').addEventListener('change', e => { if (e.target.value) showDay(e.target.value); });
   document.querySelectorAll('input[name="period"]').forEach(r => r.addEventListener('change', renderSummaryRange));
   $('#downloadPdf').addEventListener('click', onDownloadPdf);
+
+  // "Include Progress Pond graph" (History summary + Evening Review export share one remembered setting).
+  const pondOpts = document.querySelectorAll('.opt-pond');
+  pondOpts.forEach(box => {
+    box.checked = !!state.settings.pdfIncludePond;
+    box.addEventListener('change', () => {
+      state.settings.pdfIncludePond = box.checked;
+      pondOpts.forEach(other => { other.checked = box.checked; });
+      saveData();
+      renderSummaryRange();
+    });
+  });
 
   // Brain dump: the draft autosaves as you type; "Save note" files it below.
   const brain = $('#brainDumpInput');

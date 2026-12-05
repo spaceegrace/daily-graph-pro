@@ -31,6 +31,8 @@ Evening Review can export today's PDF, delete completed tasks, or clear the list
 ### 🌸 History
 Every day's checklist and activity log, one day at a time, plus optional **daily / weekly / monthly summary PDFs**.
 
+**Progress Pond in PDFs (optional):** tick **Include Progress Pond graph** (History) or **with Progress Pond graph** (next to Evening Review's Export PDF) to add the Pond Trends graph for that day, week or month to the PDF, with a short summary: glucose average/high/low/stability, carbs, insulin, water, sleep, moods, stress, energy, exercise, symptoms and hops completed. Multi-day graphs label each point with its date. The choice is remembered.
+
 ### 🍃 Brain Dump
 A draft box that autosaves, plus a dated list of saved notes.
 

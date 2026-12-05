@@ -590,8 +590,8 @@
         saveAndRefresh();
     };
 
-    function calculateStabilityScore() {
-        var sortedSugar = sortByLoggedTime(pondData.sugarLog);
+    function calculateStabilityScore(sugarLog) {
+        var sortedSugar = sortByLoggedTime(sugarLog || pondData.sugarLog);
 
         if (sortedSugar.length < 2) return 100;
 
@@ -606,8 +606,9 @@
         return Math.max(0, Math.round(100 - avgVariation));
     }
 
-    function calculateDailyStats() {
-        var sugars = pondData.sugarLog.map(function (s) {
+    function calculateDailyStats(sugarLog) {
+        sugarLog = sugarLog || pondData.sugarLog;
+        var sugars = sugarLog.map(function (s) {
             return s.val;
         });
 
@@ -622,7 +623,7 @@
             avg: Math.round(avg),
             max: Math.max.apply(null, sugars),
             min: Math.min.apply(null, sugars),
-            stability: calculateStabilityScore()
+            stability: calculateStabilityScore(sugarLog)
         };
     }
 
@@ -1138,22 +1139,184 @@ function renderInsightPanel() {
        }
    }
 
+    function applyChartTheme(dark) {
+        Chart.defaults.color = dark ? "#ffe6f1" : "#4a2c3d";
+        Chart.defaults.borderColor = dark ? "rgba(255, 230, 241, 0.12)" : "rgba(214, 51, 127, 0.10)";
+        Chart.defaults.font.family = '"Nunito", system-ui, sans-serif';
+    }
+
     function renderChart() {
         var canvas = document.getElementById("healthChart");
 
         if (!canvas || typeof Chart === "undefined") return;
 
-        var ctx = canvas.getContext("2d");
+        if (pondChart) pondChart.destroy();
+        applyChartTheme(isDarkMode());
+        pondChart = new Chart(canvas.getContext("2d"), buildChartConfig(pondData, false));
+    }
 
-        var sortedSugar = sortByLoggedTime(pondData.sugarLog);
-        var sortedMood = sortByLoggedTime(pondData.moodLog);
-        var sortedCarbs = sortByLoggedTime(pondData.carbLog);
-        var sortedWater = sortByLoggedTime(pondData.waterLog);
-        var sortedInsulin = sortByLoggedTime(pondData.insulinLog);
-        var sortedSleep = sortByLoggedTime(pondData.sleepLog);
-        var sortedStress = sortByLoggedTime(pondData.stressLog);
-        var sortedEnergy = sortByLoggedTime(pondData.energyLog);
-        var sortedExercise = sortByLoggedTime(pondData.exerciseLog);
+    /* ---------- Day helpers (used for the PDF report) ---------- */
+
+    // Entries are always logged on the day they were created (only the time can be changed),
+    // and their id is the creation timestamp, so it tells us the day.
+    function entryDayKey(entry) {
+        var d = new Date(Number(entry.id));
+        if (isNaN(d.getTime())) return "";
+        return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+
+    function entrySortKey(entry) {
+        return entryDayKey(entry) + " " + getTime(entry.fullDate);
+    }
+
+    function shortDayLabel(dayKey) {
+        var parts = dayKey.split("-").map(Number);
+        return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString([], { month: "short", day: "numeric" });
+    }
+
+    var TRACKER_LOGS = ["sugarLog", "moodLog", "carbLog", "waterLog", "insulinLog", "sleepLog", "stressLog", "energyLog", "exerciseLog", "symptomLog"];
+
+    function logsBetween(startKey, endKey) {
+        var out = {};
+        TRACKER_LOGS.concat(["history"]).forEach(function (name) {
+            out[name] = (pondData[name] || []).filter(function (e) {
+                var k = entryDayKey(e);
+                return k && k >= startKey && k <= endKey;
+            });
+        });
+        return out;
+    }
+
+    // Days (YYYY-MM-DD) that have any Progress Pond tracker entries.
+    function daysWithData() {
+        var days = {};
+        TRACKER_LOGS.forEach(function (name) {
+            (pondData[name] || []).forEach(function (e) {
+                var k = entryDayKey(e);
+                if (k) days[k] = true;
+            });
+        });
+        return Object.keys(days).sort();
+    }
+
+    function sum(list, getter) {
+        return list.reduce(function (total, item) { return total + (Number(getter(item)) || 0); }, 0);
+    }
+
+    function countBy(list, getter) {
+        var counts = {};
+        list.forEach(function (item) {
+            var key = getter(item);
+            if (key) counts[key] = (counts[key] || 0) + 1;
+        });
+        return Object.keys(counts)
+            .sort(function (a, b) { return counts[b] - counts[a]; })
+            .map(function (key) { return key + (counts[key] > 1 ? " x" + counts[key] : ""); })
+            .join(", ");
+    }
+
+    // Graph image + plain-text summary of the Progress Pond data for a date range (for the PDF).
+    function pdfReport(startKey, endKey) {
+        if (typeof Chart === "undefined") return null;
+
+        var logs = logsBetween(startKey, endKey);
+        var hasData = TRACKER_LOGS.some(function (name) { return logs[name].length; });
+        if (!hasData) return null;
+
+        var multiDay = startKey !== endKey;
+        var width = 1600, height = 760;
+        var holder = document.createElement("div");
+        holder.style.cssText = "position:fixed;left:-10000px;top:0;width:" + width + "px;height:" + height + "px;";
+        var canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        holder.appendChild(canvas);
+        document.body.appendChild(holder);
+
+        var config = buildChartConfig(logs, multiDay);
+        config.options.responsive = false;
+        config.options.animation = false;
+        config.options.devicePixelRatio = 1;
+        config.options.plugins.legend.labels.font = { size: 18 };
+        config.plugins = [{
+            id: "whiteBackground",
+            beforeDraw: function (chart) {
+                var c = chart.ctx;
+                c.save();
+                c.fillStyle = "#ffffff";
+                c.fillRect(0, 0, chart.width, chart.height);
+                c.restore();
+            }
+        }];
+
+        var image = null;
+        var previous = { color: Chart.defaults.color, borderColor: Chart.defaults.borderColor, size: Chart.defaults.font.size };
+        try {
+            applyChartTheme(false);
+            Chart.defaults.font.size = 16;
+            var chart = new Chart(canvas.getContext("2d"), config);
+            image = canvas.toDataURL("image/png");
+            chart.destroy();
+        } finally {
+            Chart.defaults.color = previous.color;
+            Chart.defaults.borderColor = previous.borderColor;
+            Chart.defaults.font.size = previous.size;
+            holder.remove();
+        }
+
+        var lines = [];
+        var stats = calculateDailyStats(logs.sugarLog);
+        if (stats) {
+            lines.push("Glucose: avg " + stats.avg + " mg/dL, high " + stats.max + ", low " + stats.min +
+                ", stability " + stats.stability + "% (" + logs.sugarLog.length + " readings)");
+        }
+        if (logs.carbLog.length) lines.push("Carbs: " + sum(logs.carbLog, function (c) { return c.val; }) + " g total (" + logs.carbLog.length + " entries)");
+        if (logs.insulinLog.length) lines.push("Insulin: " + Math.round(sum(logs.insulinLog, function (i) { return i.val; }) * 10) / 10 + " units total (" + logs.insulinLog.length + " doses)");
+        if (logs.waterLog.length) {
+            var waterByDay = {};
+            logs.waterLog.forEach(function (w) {
+                var k = entryDayKey(w);
+                waterByDay[k] = Math.max(waterByDay[k] || 0, Number(w.val) || 0);
+            });
+            var glasses = Object.keys(waterByDay).reduce(function (t, k) { return t + waterByDay[k]; }, 0);
+            lines.push("Water: " + glasses + " glass" + (glasses === 1 ? "" : "es"));
+        }
+        if (logs.sleepLog.length) {
+            lines.push("Sleep: avg " + Math.round(average(logs.sleepLog, function (s) { return s.sleepHours || s.val; }) * 10) / 10 +
+                " hrs (" + countBy(logs.sleepLog, function (s) { return s.sleepQuality; }) + ")");
+        }
+        if (logs.moodLog.length) lines.push("Moods: " + countBy(logs.moodLog, function (m) { return m.val; }));
+        if (logs.stressLog.length) lines.push("Stress: " + countBy(logs.stressLog, function (s) { return s.val; }));
+        if (logs.energyLog.length) lines.push("Energy: " + countBy(logs.energyLog, function (e) { return e.val; }));
+        if (logs.exerciseLog.length) {
+            lines.push("Exercise: " + sum(logs.exerciseLog, function (e) { return e.duration; }) + " min (" +
+                countBy(logs.exerciseLog, function (e) { return e.exerciseType; }) + ")");
+        }
+        if (logs.symptomLog.length) lines.push("Symptoms: " + countBy(logs.symptomLog, function (s) { return s.symptom; }));
+        if (logs.history.length) lines.push("Hops completed: " + logs.history.length);
+
+        return { image: image, width: width, height: height, lines: lines };
+    }
+
+    // Builds the Chart.js config. multiDay labels points with the date as well as the time.
+    function buildChartConfig(logs, multiDay) {
+        var labelOf = multiDay
+            ? function (e) { return shortDayLabel(entryDayKey(e)) + " " + getTime(e.fullDate); }
+            : function (e) { return getTime(e.fullDate); };
+        var compareFn = multiDay
+            ? function (a, b) { return entrySortKey(a) < entrySortKey(b) ? -1 : entrySortKey(a) > entrySortKey(b) ? 1 : 0; }
+            : function (a, b) { return timeToMinutes(a.fullDate) - timeToMinutes(b.fullDate); };
+        var sortFn = function (arr) { return (arr || []).slice().sort(compareFn); };
+
+        var sortedSugar = sortFn(logs.sugarLog);
+        var sortedMood = sortFn(logs.moodLog);
+        var sortedCarbs = sortFn(logs.carbLog);
+        var sortedWater = sortFn(logs.waterLog);
+        var sortedInsulin = sortFn(logs.insulinLog);
+        var sortedSleep = sortFn(logs.sleepLog);
+        var sortedStress = sortFn(logs.stressLog);
+        var sortedEnergy = sortFn(logs.energyLog);
+        var sortedExercise = sortFn(logs.exerciseLog);
 
         var allEntries = []
             .concat(sortedSugar)
@@ -1165,14 +1328,12 @@ function renderInsightPanel() {
             .concat(sortedStress)
             .concat(sortedEnergy)
             .concat(sortedExercise)
-            .sort(function (a, b) {
-                return timeToMinutes(a.fullDate) - timeToMinutes(b.fullDate);
-            });
+            .sort(compareFn);
 
         var labels = [];
 
         allEntries.forEach(function (entry) {
-            var t = getTime(entry.fullDate);
+            var t = labelOf(entry);
             if (labels.indexOf(t) === -1) labels.push(t);
         });
 
@@ -1182,7 +1343,7 @@ function renderInsightPanel() {
             datasets.push({
                 label: "Glucose",
                 data: sortedSugar.map(function (s) {
-                    return { x: getTime(s.fullDate), y: s.val };
+                    return { x: labelOf(s), y: s.val };
                 }),
                 borderColor: "#ef4444",
                 backgroundColor: "#ef4444",
@@ -1195,7 +1356,7 @@ function renderInsightPanel() {
             datasets.push({
                 label: "Mood",
                 data: sortedMood.map(function (m) {
-                    return { x: getTime(m.fullDate), y: moodScores[m.val] || 5 };
+                    return { x: labelOf(m), y: moodScores[m.val] || 5 };
                 }),
                 borderColor: "#f59e0b",
                 backgroundColor: "#f59e0b",
@@ -1208,7 +1369,7 @@ function renderInsightPanel() {
             datasets.push({
                 label: "Carbs",
                 data: sortedCarbs.map(function (c) {
-                    return { x: getTime(c.fullDate), y: c.val };
+                    return { x: labelOf(c), y: c.val };
                 }),
                 backgroundColor: "#10b981",
                 pointStyle: "rect",
@@ -1222,7 +1383,7 @@ function renderInsightPanel() {
             datasets.push({
                 label: "Water",
                 data: sortedWater.map(function (w) {
-                    return { x: getTime(w.fullDate), y: w.val };
+                    return { x: labelOf(w), y: w.val };
                 }),
                 backgroundColor: "#00d4ff",
                 pointStyle: "triangle",
@@ -1236,7 +1397,7 @@ function renderInsightPanel() {
             datasets.push({
                 label: "Insulin",
                 data: sortedInsulin.map(function (i) {
-                    return { x: getTime(i.fullDate), y: i.val };
+                    return { x: labelOf(i), y: i.val };
                 }),
                 backgroundColor: "#8b5cf6",
                 pointStyle: "star",
@@ -1250,7 +1411,7 @@ function renderInsightPanel() {
             datasets.push({
                 label: "Sleep Hours",
                 data: sortedSleep.map(function (sl) {
-                    return { x: getTime(sl.fullDate), y: sl.sleepHours || sl.val };
+                    return { x: labelOf(sl), y: sl.sleepHours || sl.val };
                 }),
                 borderColor: "#6366f1",
                 backgroundColor: "#6366f1",
@@ -1263,7 +1424,7 @@ function renderInsightPanel() {
             datasets.push({
                 label: "Sleep Quality",
                 data: sortedSleep.map(function (sl) {
-                    return { x: getTime(sl.fullDate), y: sl.score || sleepQualityScores[sl.sleepQuality] || 5 };
+                    return { x: labelOf(sl), y: sl.score || sleepQualityScores[sl.sleepQuality] || 5 };
                 }),
                 borderColor: "#a855f7",
                 backgroundColor: "#a855f7",
@@ -1278,7 +1439,7 @@ function renderInsightPanel() {
             datasets.push({
                 label: "Stress",
                 data: sortedStress.map(function (s) {
-                    return { x: getTime(s.fullDate), y: s.score };
+                    return { x: labelOf(s), y: s.score };
                 }),
                 borderColor: "#ff00aa",
                 backgroundColor: "#ff00aa",
@@ -1291,7 +1452,7 @@ function renderInsightPanel() {
             datasets.push({
                 label: "Energy",
                 data: sortedEnergy.map(function (e) {
-                    return { x: getTime(e.fullDate), y: e.score };
+                    return { x: labelOf(e), y: e.score };
                 }),
                 borderColor: "#00aa77",
                 backgroundColor: "#00aa77",
@@ -1304,7 +1465,7 @@ function renderInsightPanel() {
             datasets.push({
                 label: "Exercise Minutes",
                 data: sortedExercise.map(function (ex) {
-                    return { x: getTime(ex.fullDate), y: ex.duration };
+                    return { x: labelOf(ex), y: ex.duration };
                 }),
                 borderColor: "#3b82f6",
                 backgroundColor: "#3b82f6",
@@ -1315,19 +1476,11 @@ function renderInsightPanel() {
             });
         }
 
-        if (pondChart) pondChart.destroy();
-
-        var textColor = isDarkMode() ? "#ffe6f1" : "#4a2c3d";
-        var gridColor = isDarkMode() ? "rgba(255, 230, 241, 0.12)" : "rgba(214, 51, 127, 0.10)";
-        Chart.defaults.color = textColor;
-        Chart.defaults.borderColor = gridColor;
-        Chart.defaults.font.family = '"Nunito", system-ui, sans-serif';
-
         // Only show the axes that have data (keeps the graph roomy, especially on phones).
         var usedAxes = { y: true };
         datasets.forEach(function (d) { usedAxes[d.yAxisID] = true; });
 
-        pondChart = new Chart(ctx, {
+        return {
             type: "line",
             data: {
                 datasets: datasets
@@ -1408,13 +1561,16 @@ function renderInsightPanel() {
                     }
                 }
             }
-        });
+        };
     }
+
     // Used by app.js when the Progress Pond tab is opened (the graph needs its real size).
     window.ProgressPond = {
         refresh: function () {
             renderAll();
         },
+        pdfReport: pdfReport,
+        daysWithData: daysWithData,
         get data() {
             return pondData;
         }
