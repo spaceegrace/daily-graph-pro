@@ -29,9 +29,20 @@ Evening Review can export today's PDF, delete completed tasks, or clear the list
 * **Achievements**: completed goals, tracker history and symptoms, with Export Excel, Clear Day and Reset All
 
 ### 🌸 History
-Every day's checklist and activity log, one day at a time, plus optional **daily / weekly / monthly summary PDFs**.
+View your history by **Day**, **Week** (Mon–Sun) or **Month**, using the switch at the top of the tab. Prev/Next move by recorded day, week or month, and the date picker jumps anywhere.
 
-**Progress Pond in PDFs (optional):** tick **Include Progress Pond graph** (History) or **with Progress Pond graph** (next to Evening Review's Export PDF) to add the Pond Trends graph for that day, week or month to the PDF, with a short summary: glucose average/high/low/stability, carbs, insulin, water, sleep, moods, stress, energy, exercise, symptoms and hops completed. Multi-day graphs label each point with its date. The choice is remembered.
+* **Day:** that day's checklist and activity, the Progress Pond graph and summary, hops completed, and Brain Dump notes
+* **Week / Month:** days tracked, tasks done, average completion and perfect days; a day-by-day list (tap a day to open it); completion by category; most consistent and most-missed tasks; the Progress Pond graph and summary for the whole period; hops completed; and Brain Dump notes
+
+**Summary PDF:** downloads a report for the day, week or month you're viewing. Choose what goes in it (your choices are remembered):
+
+* **Tasks:** the checklist for each day
+* **Hops:** Progress Pond hops completed in the period, plus any still open if the period includes today
+* **Brain Dump notes**
+* **Progress Pond graph:** the trend graph and a summary of glucose, carbs, insulin, water, sleep, moods, stress, energy, exercise and symptoms
+* **Activity log**
+
+Evening Review's **Export PDF** saves today's tasks, hops, activity and Brain Dump notes; tick "with Progress Pond graph" to add the graph.
 
 ### 🍃 Brain Dump
 A draft box that autosaves, plus a dated list of saved notes.

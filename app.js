@@ -502,37 +502,80 @@ const ACTIVITY_LABELS = {
   added: 'Added', completed: 'Completed', unchecked: 'Unchecked', edited: 'Edited', deleted: 'Deleted'
 };
 
+// Days that have anything to show: checklist records, brain dump notes or Progress Pond data.
+function historyDays() {
+  return [...new Set(recordedDays().concat(pondDays()))].sort();
+}
+
+let historyChart = null;
+
+const PERIOD_NOUN = { daily: 'day', weekly: 'week', monthly: 'month' };
+
+// Start of the period just before / after the one containing `key`.
+function shiftPeriod(period, key, dir) {
+  const range = periodRange(period, key);
+  if (period === 'weekly') return addDays(range.start, dir * 7);
+  const d = parseKey(range.start);
+  return dateKey(new Date(d.getFullYear(), d.getMonth() + dir, 1));
+}
+
 function renderHistory() {
   const today = dateKey();
-  const days = recordedDays();
+  const period = selectedPeriod();
+  const range = periodRange(period, viewedDay);
+  const days = historyDays();
   const dateInput = $('#histDate');
   dateInput.value = viewedDay;
   dateInput.max = today;
   if (days.length) dateInput.min = days[0];
 
-  const prev = days.filter(d => d < viewedDay).pop();
-  const next = days.find(d => d > viewedDay);
-  $('#histPrev').disabled = !prev;
-  $('#histNext').disabled = !next;
-  $('#histToday').disabled = viewedDay === today;
-  const idx = days.indexOf(viewedDay);
-  $('#histPosition').textContent = days.length
-    ? (idx >= 0 ? `Day ${idx + 1} of ${days.length} recorded` : `${days.length} day${days.length === 1 ? '' : 's'} recorded`)
-    : 'No history yet';
+  const noun = PERIOD_NOUN[period];
+  $('#histPrev').textContent = `← Prev ${noun}`;
+  $('#histNext').textContent = `Next ${noun} →`;
+  $('#histToday').textContent = period === 'daily' ? 'Today' : `This ${noun}`;
+  $('#histToday').disabled = today >= range.start && today <= range.end;
 
+  if (period === 'daily') {
+    $('#histPrev').disabled = !days.some(d => d < viewedDay);
+    $('#histNext').disabled = !days.some(d => d > viewedDay && d <= today);
+    const idx = days.indexOf(viewedDay);
+    $('#histPosition').textContent = days.length
+      ? (idx >= 0 ? `Day ${idx + 1} of ${days.length} recorded` : `${days.length} day${days.length === 1 ? '' : 's'} recorded`)
+      : 'No history yet';
+  } else {
+    $('#histPrev').disabled = !days.some(d => d < range.start);
+    $('#histNext').disabled = shiftPeriod(period, viewedDay, 1) > today;
+    const n = days.filter(d => d >= range.start && d <= range.end).length;
+    $('#histPosition').textContent = `${n} recorded day${n === 1 ? '' : 's'} this ${noun}`;
+  }
+
+  if (historyChart) { historyChart.destroy(); historyChart = null; }
   const box = $('#historyDay');
   box.innerHTML = '';
+  if (period === 'daily') renderHistoryDay(box);
+  else renderHistoryRange(box, period, range);
+  renderSummaryRange();
+}
+
+function historyTitle(text, isCurrent) {
+  return h('div', { class: 'day-title' },
+    h('h2', { text }),
+    isCurrent ? h('span', { class: 'pill live', text: 'In progress' }) : null);
+}
+
+function renderHistoryDay(box) {
+  const today = dateKey();
   const day = state.history[viewedDay];
   const isToday = viewedDay === today;
-
-  box.append(h('div', { class: 'day-title' },
-    h('h2', { text: formatLongDate(viewedDay) }),
-    isToday ? h('span', { class: 'pill live', text: 'In progress' }) : null));
+  box.append(historyTitle(formatLongDate(viewedDay), isToday));
 
   const dayNotes = notesBetween(viewedDay, viewedDay);
-  if (!hasDayRecord(viewedDay) && !dayNotes.length) {
+  const pondSection = renderPondSection(viewedDay, viewedDay);
+  if (!hasDayRecord(viewedDay) && !dayNotes.length && !pondSection) {
     box.append(h('p', { class: 'empty', text: 'Nothing was recorded on this day.' }));
-  } else if (hasDayRecord(viewedDay)) {
+    return;
+  }
+  if (hasDayRecord(viewedDay)) {
     const s = dayStats(day);
     box.append(
       h('div', { class: 'day-stats' },
@@ -565,25 +608,121 @@ function renderHistory() {
 
     cols.append(tasksCol, actCol);
     box.append(cols);
+  }
+  if (pondSection) box.append(pondSection);
+  if (dayNotes.length) box.append(renderNotesSection(dayNotes, false));
 
-    if (!isToday) {
-      box.append(h('div', { class: 'day-footer' },
-        h('button', { class: 'btn tiny danger', type: 'button', text: 'Delete this day from history', onclick: () => {
-          if (!confirm(`Remove ${formatLongDate(viewedDay)} from history? This can't be undone.`)) return;
-          delete state.history[viewedDay];
-          saveData();
-          renderHistory();
-        } })));
+  if (hasDayRecord(viewedDay) && !isToday) {
+    box.append(h('div', { class: 'day-footer' },
+      h('button', { class: 'btn tiny danger', type: 'button', text: 'Delete this day\'s checklist from history', onclick: () => {
+        if (!confirm(`Remove the checklist for ${formatLongDate(viewedDay)} from history? This can't be undone.`)) return;
+        delete state.history[viewedDay];
+        saveData();
+        renderHistory();
+      } })));
+  }
+}
+
+function renderHistoryRange(box, period, range) {
+  const today = dateKey();
+  box.append(historyTitle(rangeLabel(period, range), today >= range.start && today <= range.end));
+
+  const summary = buildSummary(period, viewedDay);
+  const pondSection = renderPondSection(range.start, range.end);
+  if (!summary.days.length && !summary.notes.length && !pondSection) {
+    box.append(h('p', { class: 'empty', text: `Nothing was recorded this ${PERIOD_NOUN[period]}.` }));
+    return;
+  }
+
+  const t = summary.totals;
+  box.append(
+    h('div', { class: 'stat-tiles' },
+      [['Days tracked', String(t.daysTracked)], ['Tasks done', `${t.completed}/${t.total}`], ['Avg completion', `${t.percent}%`], ['Perfect days', String(t.perfect)]]
+        .map(([label, value]) => h('div', { class: 'stat-tile' }, h('strong', { text: value }), h('span', { text: label })))),
+    progressBar(t.percent));
+
+  if (summary.days.length) {
+    const cols = h('div', { class: 'history-cols' });
+
+    // Day by day: each row opens that day.
+    const daysCol = h('div', {}, h('h3', { text: 'Day by day' }),
+      h('ul', { class: 'range-days' }, summary.days.map(d =>
+        h('li', {},
+          h('button', { class: 'range-day', type: 'button', title: 'Open this day', onclick: () => openDay(d.key) },
+            h('span', { class: 'range-day-name', text: formatShortDate(d.key) }),
+            h('span', { class: 'range-day-count', text: `${d.stats.completed}/${d.stats.total}` }),
+            progressBar(d.stats.percent))))));
+
+    const catCol = h('div', {}, h('h3', { text: 'By category' }),
+      h('ul', { class: 'range-days' }, summary.categories.map(c =>
+        h('li', { class: 'range-cat' },
+          h('span', { class: 'range-day-name', text: c.name }),
+          h('span', { class: 'range-day-count', text: `${c.completed}/${c.total}` }),
+          progressBar(c.percent)))));
+    if (summary.mostConsistent.length) {
+      catCol.append(h('h4', { text: 'Most consistent' }),
+        h('ul', { class: 'history-list' }, summary.mostConsistent.map(x =>
+          h('li', { class: 'done' }, h('span', { class: 'mark', 'aria-hidden': 'true', text: '✓' }), h('span', {}), h('span', { text: x.text }),
+            h('small', { class: 'muted', text: `${x.completed}/${x.total} days` })))));
     }
+    if (summary.mostMissed.length) {
+      catCol.append(h('h4', { text: 'Most often missed' }),
+        h('ul', { class: 'history-list' }, summary.mostMissed.map(x =>
+          h('li', { class: 'missed' }, h('span', { class: 'mark', 'aria-hidden': 'true', text: '○' }), h('span', {}), h('span', { text: x.text }),
+            h('small', { class: 'muted', text: `missed ${x.total - x.completed}` })))));
+    }
+    cols.append(daysCol, catCol);
+    box.append(cols);
   }
-  if (dayNotes.length) {
-    box.append(h('div', { class: 'day-notes' },
-      h('h3', { text: `Brain Dump notes (${dayNotes.length})` }),
-      dayNotes.map(n => h('article', { class: 'note' },
-        h('time', { datetime: n.at, text: formatTime(n.at) }),
-        h('p', { class: 'note-text', text: n.text })))));
+  if (pondSection) box.append(pondSection);
+  if (summary.notes.length) box.append(renderNotesSection(summary.notes, true));
+}
+
+function openDay(key) {
+  const daily = document.querySelector('input[name="period"][value="daily"]');
+  if (daily) daily.checked = true;
+  showDay(key);
+}
+
+function renderNotesSection(notes, showDate) {
+  return h('div', { class: 'day-notes' },
+    h('h3', { text: `Brain Dump notes (${notes.length})` }),
+    notes.map(n => h('article', { class: 'note' },
+      h('time', { datetime: n.at, text: showDate ? `${formatShortDate(noteDay(n))}, ${formatTime(n.at)}` : formatTime(n.at) }),
+      h('p', { class: 'note-text', text: n.text }))));
+}
+
+// Progress Pond block for History: trend graph, summary and hops for a date range.
+function renderPondSection(start, end) {
+  const pond = window.ProgressPond;
+  if (!pond || !pond.rangeSummary) return null;
+  const sum = pond.rangeSummary(start, end);
+  const hops = pond.hopsBetween(start, end);
+  if (!sum.hasData && !hops.completed.length) return null;
+
+  const multiDay = start !== end;
+  const section = h('div', { class: 'day-notes pond-history' }, h('h3', { text: 'Progress Pond' }));
+  if (sum.hasData) {
+    const canvas = h('canvas', { role: 'img', 'aria-label': 'Progress Pond trends for this period' });
+    section.append(h('div', { class: 'chart-container' }, canvas),
+      h('ul', { class: 'pond-summary' }, sum.lines.map(line => h('li', { text: line }))));
+    // Draw once the canvas is in the page so it gets its real size.
+    requestAnimationFrame(() => {
+      if (!canvas.isConnected) return;
+      if (historyChart) historyChart.destroy();
+      historyChart = pond.renderRangeChart(canvas, start, end);
+    });
   }
-  renderSummaryRange();
+  if (hops.completed.length) {
+    section.append(h('h4', { text: `Hops completed (${hops.completed.length})` }),
+      h('ul', { class: 'history-list' }, hops.completed.map(x =>
+        h('li', { class: 'done' },
+          h('span', { class: 'mark', 'aria-hidden': 'true', text: '✓' }),
+          h('span', { class: 'sr-only', text: 'Done: ' }),
+          h('span', { text: x.text }),
+          h('small', { class: 'muted', text: multiDay ? `${formatShortDate(x.day)} · ${x.time}` : x.time })))));
+  }
+  return section;
 }
 
 function showDay(key) {
@@ -631,11 +770,11 @@ function renderSummaryRange() {
   const period = selectedPeriod();
   const range = periodRange(period, viewedDay);
   const days = new Set(recordedDays());
-  if ($('#optPond').checked) pondDays().forEach(d => days.add(d));
+  if ($('#optPond').checked || $('#optHops').checked) pondDays().forEach(d => days.add(d));
   const n = [...days].filter(d => d >= range.start && d <= range.end).length;
   $('#summaryRange').textContent = `${rangeLabel(period, range)} · ${n} recorded day${n === 1 ? '' : 's'}`;
   $('#downloadPdf').disabled = n === 0;
-  $('#optTasks').closest('label').hidden = period === 'daily';
+  $('#downloadPdf').textContent = `Download ${{ daily: 'daily', weekly: 'weekly', monthly: 'monthly' }[period]} PDF`;
 }
 
 function buildSummary(period, key) {
@@ -805,11 +944,42 @@ function generatePdf(summary, opts) {
     }
   }
 
+  // Hops (Progress Pond quick goals)
+  if (summary.hops) {
+    const hops = summary.hops;
+    const hopLine = (text, done, right) => {
+      setFont(10, 'normal', done ? TEXT : MUTED);
+      const lines = doc.splitTextToSize(pdfText(text), CW - 110);
+      ensure(lines.length * 13.5 + 2);
+      checkbox(M + 6, y + 2, done);
+      lines.forEach((line, i) => doc.text(line, M + 22, y + 10 + i * 13.5));
+      if (right) { setFont(8, 'normal', MUTED); doc.text(pdfText(right), W - M, y + 10, { align: 'right' }); }
+      y += lines.length * 13.5 + 2;
+    };
+    ensure(60);
+    heading(`Hops  (${hops.completed.length} completed)`);
+    if (!hops.completed.length) para('No hops completed in this period.', 10, 'italic', MUTED);
+    let lastDay = null;
+    hops.completed.forEach(x => {
+      if (summary.period !== 'daily' && x.day !== lastDay) {
+        ensure(30);
+        setFont(10, 'bold', MUTED); doc.text(pdfText(formatLongDate(x.day)), M, y + 10); y += 15;
+        lastDay = x.day;
+      }
+      hopLine(x.text, true, x.time);
+    });
+    if (hops.open.length) {
+      ensure(30); y += 4;
+      setFont(10, 'bold', MUTED); doc.text('Still open', M, y + 10); y += 15;
+      hops.open.forEach(x => hopLine(x.text, false, x.priority));
+    }
+  }
+
   // Task details
-  const showTasks = summary.period === 'daily' || opts.includeTasks;
+  const showTasks = !!opts.includeTasks;
   if (showTasks || opts.includeActivity) {
     summary.days.forEach(d => {
-      heading(summary.period === 'daily' ? 'Checklist' : `${formatLongDate(d.key)}  (${d.stats.completed}/${d.stats.total})`);
+      heading(summary.period === 'daily' ? (showTasks ? 'Checklist' : 'Activity') : `${formatLongDate(d.key)}  (${d.stats.completed}/${d.stats.total})`);
       if (showTasks) {
         if (!d.tasks.length) para('No tasks recorded.', 10, 'italic', MUTED);
         groupByCategory(d.tasks).forEach(([cat, list]) => {
@@ -885,7 +1055,11 @@ function downloadPdf(period, key, opts, status) {
       return;
     }
   }
-  if (!summary.days.length && !(opts.includeNotes && summary.notes.length) && !summary.pond) { status.textContent = 'Nothing recorded in this period.'; return; }
+  if (opts.includeHops && window.ProgressPond && window.ProgressPond.hopsBetween) {
+    const hops = window.ProgressPond.hopsBetween(summary.range.start, summary.range.end);
+    if (hops.completed.length || hops.open.length) summary.hops = hops;
+  }
+  if (!summary.days.length && !(opts.includeNotes && summary.notes.length) && !summary.pond && !summary.hops) { status.textContent = 'Nothing recorded in this period.'; return; }
   try {
     generatePdf(summary, opts);
     status.textContent = 'PDF downloaded.';
@@ -900,14 +1074,15 @@ function onDownloadPdf() {
     includeTasks: $('#optTasks').checked,
     includeActivity: $('#optActivity').checked,
     includeNotes: $('#optBrainDump').checked,
+    includeHops: $('#optHops').checked,
     includePond: $('#optPond').checked
   }, $('#summaryStatus'));
 }
 
-// Evening Review "Export PDF": today's daily summary plus today's brain dump notes.
+// Evening Review "Export PDF": today's tasks, hops, activity and brain dump notes (+ graph if chosen).
 function onExportToday() {
   snapshotInto(dateKey());
-  downloadPdf('daily', dateKey(), { includeActivity: true, includeNotes: true, includePond: $('#optPondEvening').checked }, $('#eveningStatus'));
+  downloadPdf('daily', dateKey(), { includeTasks: true, includeHops: true, includeActivity: true, includeNotes: true, includePond: $('#optPondEvening').checked }, $('#eveningStatus'));
 }
 
 /* ---------- Tabs ---------- */
@@ -986,11 +1161,40 @@ function initEvents() {
     });
   });
 
-  $('#histPrev').addEventListener('click', () => { const p = recordedDays().filter(d => d < viewedDay).pop(); if (p) showDay(p); });
-  $('#histNext').addEventListener('click', () => { const n = recordedDays().find(d => d > viewedDay); if (n) showDay(n); });
+  // Prev/Next: by recorded day in Day view, by calendar week/month otherwise.
+  const stepHistory = (dir) => {
+    const period = selectedPeriod();
+    if (period === 'daily') {
+      const days = historyDays();
+      const target = dir < 0 ? days.filter(d => d < viewedDay).pop() : days.find(d => d > viewedDay);
+      if (target) showDay(target);
+    } else {
+      showDay(shiftPeriod(period, viewedDay, dir));
+    }
+  };
+  $('#histPrev').addEventListener('click', () => stepHistory(-1));
+  $('#histNext').addEventListener('click', () => stepHistory(1));
   $('#histToday').addEventListener('click', () => showDay(dateKey()));
   $('#histDate').addEventListener('change', e => { if (e.target.value) showDay(e.target.value); });
-  document.querySelectorAll('input[name="period"]').forEach(r => r.addEventListener('change', renderSummaryRange));
+  document.querySelectorAll('input[name="period"]').forEach(r => r.addEventListener('change', () => {
+    state.settings.historyPeriod = selectedPeriod();
+    saveData();
+    renderHistory();
+  }));
+  const savedPeriod = document.querySelector(`input[name="period"][value="${state.settings.historyPeriod || 'daily'}"]`);
+  if (savedPeriod) savedPeriod.checked = true;
+
+  // PDF content choices are remembered.
+  document.querySelectorAll('[data-pdf-option]').forEach(box => {
+    const key = box.dataset.pdfOption;
+    const saved = (state.settings.pdfOptions || {})[key];
+    if (typeof saved === 'boolean') box.checked = saved;
+    box.addEventListener('change', () => {
+      state.settings.pdfOptions = Object.assign({}, state.settings.pdfOptions, { [key]: box.checked });
+      saveData();
+      renderSummaryRange();
+    });
+  });
   $('#downloadPdf').addEventListener('click', onDownloadPdf);
 
   // "Include Progress Pond graph" (History summary + Evening Review export share one remembered setting).
@@ -1050,6 +1254,7 @@ function initEvents() {
     state.settings.darkMode = e.target.checked;
     document.body.classList.toggle('dark-mode', e.target.checked);
     saveData();
+    if (activeTab === 'history') renderHistory(); // redraw the history graph in the new colors
   });
 
   // Catch midnight even if the tab was asleep, and pick up changes from other tabs.

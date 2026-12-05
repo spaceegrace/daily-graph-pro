@@ -242,6 +242,28 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 .tag-deleted::before { content: "🍂 "; }
 .day-footer { margin-top: 16px; display: flex; justify-content: flex-end; }
 
+/* History: week / month view */
+.day-nav .segmented { margin-right: 4px; }
+.stat-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.stat-tile { background: var(--soft); border: 2px solid var(--border); border-radius: 16px; padding: 10px 12px; }
+.stat-tile strong { display: block; font-size: 1.35rem; font-weight: 900; color: var(--accent-text); }
+.stat-tile span { font-size: .75rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.range-days { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.range-day, .range-cat {
+  display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax(60px, 1fr); gap: 10px; align-items: center;
+  width: 100%; padding: 6px 10px; border-radius: 12px; font: inherit; color: var(--text); text-align: left;
+  background: var(--soft); border: 2px solid transparent;
+}
+.range-day { cursor: pointer; }
+.range-day:hover { border-color: var(--accent); }
+.range-day:focus-visible { outline: 3px solid var(--leaf); outline-offset: 2px; }
+.range-day-name { font-weight: 700; overflow-wrap: anywhere; }
+.range-day-count { font-weight: 800; color: var(--muted); font-size: .85rem; }
+.range-day .progress-bar, .range-cat .progress-bar { height: 10px; }
+.pond-history h3::before { content: "🪷 " !important; }
+.pond-summary { margin: 10px 0 0; padding-left: 20px; font-weight: 600; font-size: .92rem; }
+.pond-summary li { margin: 2px 0; }
+
 /* Summary */
 .summary-card { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .summary-card h2::before { content: "📜 "; }
@@ -272,6 +294,9 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
   .tabs { gap: 6px; display: grid; grid-template-columns: 1fr 1fr; }
   .tab { padding: 8px 12px; font-size: .9rem; white-space: nowrap; }
   .history-cols { grid-template-columns: 1fr; }
+  .stat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .day-nav .segmented { width: 100%; }
+  .day-nav .segmented label { flex: 1; text-align: center; }
   .form-inline { flex-wrap: wrap; }
   .form-inline .input.grow { flex-basis: 100%; }
   .push-right { margin-left: 0; width: 100%; }

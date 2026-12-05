@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
   <div class="app">
@@ -302,9 +302,14 @@
     <!-- ===== History ===== -->
     <section id="panel-history" class="panel" role="tabpanel" aria-labelledby="tab-history" hidden>
       <div class="card day-nav">
-        <button id="histPrev" class="btn ghost" type="button" aria-label="Previous recorded day">&larr; Prev</button>
+        <div class="segmented" role="radiogroup" aria-label="View history by">
+          <label><input type="radio" name="period" value="daily" checked /><span>Day</span></label>
+          <label><input type="radio" name="period" value="weekly" /><span>Week</span></label>
+          <label><input type="radio" name="period" value="monthly" /><span>Month</span></label>
+        </div>
+        <button id="histPrev" class="btn ghost" type="button">&larr; Prev</button>
         <input id="histDate" class="input" type="date" aria-label="Choose a day" />
-        <button id="histNext" class="btn ghost" type="button" aria-label="Next recorded day">Next &rarr;</button>
+        <button id="histNext" class="btn ghost" type="button">Next &rarr;</button>
         <button id="histToday" class="btn ghost" type="button">Today</button>
         <span id="histPosition" class="muted small push-right"></span>
       </div>
@@ -313,20 +318,16 @@
 
       <div class="card summary-card">
         <h2>Summary PDF <span class="muted small">(optional)</span></h2>
-        <p class="muted small">Builds a report from your saved history around the day you're viewing.</p>
+        <p class="muted small">A report for the day, week or month you're viewing above. Choose what goes in it:</p>
         <div class="summary-controls">
-          <div class="segmented" role="radiogroup" aria-label="Summary period">
-            <label><input type="radio" name="period" value="daily" checked /><span>Daily</span></label>
-            <label><input type="radio" name="period" value="weekly" /><span>Weekly</span></label>
-            <label><input type="radio" name="period" value="monthly" /><span>Monthly</span></label>
-          </div>
           <span id="summaryRange" class="summary-range"></span>
         </div>
         <div class="summary-options">
-          <label><input type="checkbox" id="optTasks" checked /> Include per-day task details</label>
-          <label><input type="checkbox" id="optActivity" /> Include activity log</label>
-          <label><input type="checkbox" id="optBrainDump" /> Include Brain Dump notes</label>
-          <label><input type="checkbox" id="optPond" class="opt-pond" /> Include Progress Pond graph</label>
+          <label><input type="checkbox" id="optTasks" data-pdf-option="tasks" checked /> Tasks (checklist for each day)</label>
+          <label><input type="checkbox" id="optHops" data-pdf-option="hops" checked /> Hops (Progress Pond)</label>
+          <label><input type="checkbox" id="optBrainDump" data-pdf-option="notes" checked /> Brain Dump notes</label>
+          <label><input type="checkbox" id="optPond" class="opt-pond" /> Progress Pond graph</label>
+          <label><input type="checkbox" id="optActivity" data-pdf-option="activity" /> Activity log</label>
         </div>
         <button id="downloadPdf" class="btn" type="button">Download PDF</button>
         <span id="summaryStatus" class="muted small" role="status"></span>
@@ -338,8 +339,8 @@
   <script src="vendor/chart.umd.min.js"></script>
   <script src="vendor/exceljs.min.js"></script>
   <script src="vendor/FileSaver.min.js"></script>
-  <script src="app.js?v=7"></script>
-  <script src="pond.js?v=7"></script>
+  <script src="app.js?v=8"></script>
+  <script src="pond.js?v=8"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('service-worker.js').catch(() => {});

@@ -1190,7 +1190,7 @@ function renderInsightPanel() {
     // Days (YYYY-MM-DD) that have any Progress Pond tracker entries.
     function daysWithData() {
         var days = {};
-        TRACKER_LOGS.forEach(function (name) {
+        TRACKER_LOGS.concat(["history"]).forEach(function (name) {
             (pondData[name] || []).forEach(function (e) {
                 var k = entryDayKey(e);
                 if (k) days[k] = true;
@@ -1213,6 +1213,88 @@ function renderInsightPanel() {
             .sort(function (a, b) { return counts[b] - counts[a]; })
             .map(function (key) { return key + (counts[key] > 1 ? " x" + counts[key] : ""); })
             .join(", ");
+    }
+
+    function plural(n, one, many) {
+        return n + " " + (n === 1 ? one : many);
+    }
+
+    function summaryLines(logs) {
+        var lines = [];
+        var stats = calculateDailyStats(logs.sugarLog);
+        if (stats) {
+            lines.push("Glucose: avg " + stats.avg + " mg/dL, high " + stats.max + ", low " + stats.min +
+                ", stability " + stats.stability + "% (" + plural(logs.sugarLog.length, "reading", "readings") + ")");
+        }
+        if (logs.carbLog.length) lines.push("Carbs: " + sum(logs.carbLog, function (c) { return c.val; }) + " g total (" + plural(logs.carbLog.length, "entry", "entries") + ")");
+        if (logs.insulinLog.length) lines.push("Insulin: " + Math.round(sum(logs.insulinLog, function (i) { return i.val; }) * 10) / 10 + " units total (" + plural(logs.insulinLog.length, "dose", "doses") + ")");
+        if (logs.waterLog.length) {
+            var waterByDay = {};
+            logs.waterLog.forEach(function (w) {
+                var k = entryDayKey(w);
+                waterByDay[k] = Math.max(waterByDay[k] || 0, Number(w.val) || 0);
+            });
+            var glasses = Object.keys(waterByDay).reduce(function (t, k) { return t + waterByDay[k]; }, 0);
+            lines.push("Water: " + glasses + " glass" + (glasses === 1 ? "" : "es"));
+        }
+        if (logs.sleepLog.length) {
+            lines.push("Sleep: avg " + Math.round(average(logs.sleepLog, function (s) { return s.sleepHours || s.val; }) * 10) / 10 +
+                " hrs (" + countBy(logs.sleepLog, function (s) { return s.sleepQuality; }) + ")");
+        }
+        if (logs.moodLog.length) lines.push("Moods: " + countBy(logs.moodLog, function (m) { return m.val; }));
+        if (logs.stressLog.length) lines.push("Stress: " + countBy(logs.stressLog, function (s) { return s.val; }));
+        if (logs.energyLog.length) lines.push("Energy: " + countBy(logs.energyLog, function (e) { return e.val; }));
+        if (logs.exerciseLog.length) {
+            lines.push("Exercise: " + sum(logs.exerciseLog, function (e) { return e.duration; }) + " min (" +
+                countBy(logs.exerciseLog, function (e) { return e.exerciseType; }) + ")");
+        }
+        if (logs.symptomLog.length) lines.push("Symptoms: " + countBy(logs.symptomLog, function (s) { return s.symptom; }));
+        if (logs.history.length) lines.push("Hops completed: " + logs.history.length);
+
+        return lines;
+    }
+
+    function todayKey() {
+        return entryDayKey({ id: Date.now() });
+    }
+
+    // Plain-text summary of the tracker data in a date range (for History and the PDF).
+    function rangeSummary(startKey, endKey) {
+        var logs = logsBetween(startKey, endKey);
+        var hasData = TRACKER_LOGS.some(function (name) { return logs[name].length; });
+        return { hasData: hasData, lines: hasData ? summaryLines(logs) : [] };
+    }
+
+    // Hops completed in a date range, plus open hops when the range includes today.
+    function hopsBetween(startKey, endKey) {
+        var completed = (pondData.history || [])
+            .filter(function (h) {
+                var k = entryDayKey(h);
+                return k && k >= startKey && k <= endKey;
+            })
+            .sort(function (a, b) {
+                return entrySortKey(a) < entrySortKey(b) ? -1 : entrySortKey(a) > entrySortKey(b) ? 1 : 0;
+            })
+            .map(function (h) {
+                return { day: entryDayKey(h), time: getTime(h.fullDate), text: h.text };
+            });
+
+        var today = todayKey();
+        var open = today >= startKey && today <= endKey
+            ? (pondData.daily || []).map(function (g) { return { text: g.text, priority: g.priority }; })
+            : [];
+
+        return { completed: completed, open: open };
+    }
+
+    // Draws the trend graph for a date range into a visible canvas (History tab).
+    function renderRangeChart(canvas, startKey, endKey) {
+        if (!canvas || typeof Chart === "undefined") return null;
+        var logs = logsBetween(startKey, endKey);
+        var hasData = TRACKER_LOGS.some(function (name) { return logs[name].length; });
+        if (!hasData) return null;
+        applyChartTheme(isDarkMode());
+        return new Chart(canvas.getContext("2d"), buildChartConfig(logs, startKey !== endKey));
     }
 
     // Graph image + plain-text summary of the Progress Pond data for a date range (for the PDF).
@@ -1264,36 +1346,7 @@ function renderInsightPanel() {
             holder.remove();
         }
 
-        var lines = [];
-        var stats = calculateDailyStats(logs.sugarLog);
-        if (stats) {
-            lines.push("Glucose: avg " + stats.avg + " mg/dL, high " + stats.max + ", low " + stats.min +
-                ", stability " + stats.stability + "% (" + logs.sugarLog.length + " readings)");
-        }
-        if (logs.carbLog.length) lines.push("Carbs: " + sum(logs.carbLog, function (c) { return c.val; }) + " g total (" + logs.carbLog.length + " entries)");
-        if (logs.insulinLog.length) lines.push("Insulin: " + Math.round(sum(logs.insulinLog, function (i) { return i.val; }) * 10) / 10 + " units total (" + logs.insulinLog.length + " doses)");
-        if (logs.waterLog.length) {
-            var waterByDay = {};
-            logs.waterLog.forEach(function (w) {
-                var k = entryDayKey(w);
-                waterByDay[k] = Math.max(waterByDay[k] || 0, Number(w.val) || 0);
-            });
-            var glasses = Object.keys(waterByDay).reduce(function (t, k) { return t + waterByDay[k]; }, 0);
-            lines.push("Water: " + glasses + " glass" + (glasses === 1 ? "" : "es"));
-        }
-        if (logs.sleepLog.length) {
-            lines.push("Sleep: avg " + Math.round(average(logs.sleepLog, function (s) { return s.sleepHours || s.val; }) * 10) / 10 +
-                " hrs (" + countBy(logs.sleepLog, function (s) { return s.sleepQuality; }) + ")");
-        }
-        if (logs.moodLog.length) lines.push("Moods: " + countBy(logs.moodLog, function (m) { return m.val; }));
-        if (logs.stressLog.length) lines.push("Stress: " + countBy(logs.stressLog, function (s) { return s.val; }));
-        if (logs.energyLog.length) lines.push("Energy: " + countBy(logs.energyLog, function (e) { return e.val; }));
-        if (logs.exerciseLog.length) {
-            lines.push("Exercise: " + sum(logs.exerciseLog, function (e) { return e.duration; }) + " min (" +
-                countBy(logs.exerciseLog, function (e) { return e.exerciseType; }) + ")");
-        }
-        if (logs.symptomLog.length) lines.push("Symptoms: " + countBy(logs.symptomLog, function (s) { return s.symptom; }));
-        if (logs.history.length) lines.push("Hops completed: " + logs.history.length);
+        var lines = summaryLines(logs);
 
         return { image: image, width: width, height: height, lines: lines };
     }
@@ -1570,6 +1623,9 @@ function renderInsightPanel() {
             renderAll();
         },
         pdfReport: pdfReport,
+        rangeSummary: rangeSummary,
+        hopsBetween: hopsBetween,
+        renderRangeChart: renderRangeChart,
         daysWithData: daysWithData,
         get data() {
             return pondData;
