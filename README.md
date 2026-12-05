@@ -17,7 +17,8 @@ A frog quote shows at the top of the app, and a different one appears each time 
 
 ### 🌱 Today
 A recurring checklist grouped by category (Morning Routine, Top 3 Priorities, Focus Blocks, Homework/Tasks, Environment Reset, Evening Review).
-Tick tasks off, double-click to edit, add from suggestions, and watch the frog hop along the progress bar.
+A category only appears once it has a task. Add tasks from the top bar: pick a category, then choose from **Pick a suggested task** or type your own (or use a category's own add box).
+Tick tasks off, double-click to edit, and watch the frog hop along the progress bar.
 Evening Review can export today's PDF, delete completed tasks, or clear the list.
 
 ### 🪷 Progress Pond
@@ -31,7 +32,7 @@ Evening Review can export today's PDF, delete completed tasks, or clear the list
 ### 🌸 History
 View your history by **Day**, **Week** (Mon–Sun) or **Month**, using the switch at the top of the tab. Prev/Next move by recorded day, week or month, and the date picker jumps anywhere.
 
-* **Day:** that day's checklist and activity, the Progress Pond graph and summary, hops completed, and Brain Dump notes
+* **Day:** that day's checklist and activity (each activity entry has a × to delete it), the Progress Pond graph and summary, hops completed, and Brain Dump notes
 * **Week / Month:** days tracked, tasks done, average completion and perfect days; a day-by-day list (tap a day to open it); completion by category; most consistent and most-missed tasks; the Progress Pond graph and summary for the whole period; hops completed; and Brain Dump notes
 
 **Summary PDF:** downloads a report for the day, week or month you're viewing. Choose what goes in it (your choices are remembered):

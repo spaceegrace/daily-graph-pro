@@ -348,53 +348,28 @@ function progressBar(percent) {
 
 /* ---------- Today view ---------- */
 
-// Suggestions are shown by default; categories the user collapsed are remembered.
-function suggestionsCollapsed(category) {
-  return (state.settings.collapsedSuggestions || []).includes(category);
-}
-function setSuggestionsCollapsed(category, collapsed) {
-  const list = new Set(state.settings.collapsedSuggestions || []);
-  if (collapsed) list.add(category); else list.delete(category);
-  state.settings.collapsedSuggestions = [...list];
-  saveData();
-}
-
 function renderToday() {
   const container = $('#tasksContainer');
   container.innerHTML = '';
   $('#todayLabel').textContent = formatLongDate(dateKey());
 
-  // Every category is always listed, plus any custom ones that have tasks.
-  const groups = new Map(CATEGORIES.map(c => [c, []]));
-  state.tasks.forEach(t => {
-    if (!groups.has(t.category)) groups.set(t.category, []);
-    groups.get(t.category).push(t);
-  });
+  // Only categories that have tasks are shown (in the usual order).
+  const groups = groupByCategory(state.tasks);
+  if (!groups.length) {
+    container.append(h('p', { class: 'empty', text: 'No tasks yet. Pick a category above, then choose a suggested task or type your own.' }));
+    return;
+  }
 
-  groups.forEach((tasks, category) => {
+  groups.forEach(([category, tasks]) => {
     const active = tasks.filter(t => !t.completed);
     const done = tasks.filter(t => t.completed);
 
-    const input = h('input', { class: 'input grow', type: 'text', placeholder: `Add to ${category}`, 'aria-label': `Add task in ${category}`, list: suggestionListId(category) });
+    const input = h('input', { class: 'input grow', type: 'text', placeholder: `Add to ${category}`, 'aria-label': `Add task in ${category}` });
     const add = () => { if (input.value.trim()) addTask(category, input.value); };
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
 
-    const have = new Set(tasks.map(t => t.text.toLowerCase()));
-    const ideas = (SUGGESTIONS[category] || []).filter(sug => !have.has(sug.toLowerCase()));
-    let suggestions = null;
-    if (ideas.length) {
-      suggestions = h('details', { class: 'suggestions', open: !suggestionsCollapsed(category) },
-        h('summary', { text: `Suggestions (${ideas.length})` }),
-        h('div', { class: 'chips' }, ideas.map(sug =>
-          h('button', { class: 'chip', type: 'button', text: `+ ${sug}`, 'aria-label': `Add "${sug}" to ${category}`, onclick: () => addTask(category, sug) }))));
-      suggestions.addEventListener('toggle', () => {
-        if (suggestions.open === suggestionsCollapsed(category)) setSuggestionsCollapsed(category, !suggestions.open);
-      });
-    }
-
     let body;
-    if (!tasks.length) body = h('p', { class: 'muted small', text: 'No tasks yet. Add one below or pick a suggestion.' });
-    else if (!active.length) body = h('p', { class: 'muted small', text: 'All done here.' });
+    if (!active.length) body = h('p', { class: 'muted small', text: 'All done here.' });
     else body = h('ul', { class: 'task-list' }, active.map(t => renderTaskItem(t)));
 
     container.append(h('section', { class: 'category-section', 'aria-label': category },
@@ -407,8 +382,7 @@ function renderToday() {
             h('summary', { text: `Completed (${done.length})` }),
             h('ul', { class: 'task-list' }, done.map(t => renderTaskItem(t))))
         : null,
-      h('div', { class: 'add-task-row' }, input, h('button', { class: 'btn small', type: 'button', text: 'Add', onclick: add })),
-      suggestions));
+      h('div', { class: 'add-task-row' }, input, h('button', { class: 'btn small', type: 'button', text: 'Add', onclick: add }))));
   });
 }
 
@@ -600,11 +574,14 @@ function renderHistoryDay(box) {
 
     const actCol = h('div', {}, h('h3', { text: 'Activity' }));
     if (!day.activity.length) actCol.append(h('p', { class: 'muted small', text: 'No activity logged.' }));
-    else actCol.append(h('ol', { class: 'timeline' }, [...day.activity].reverse().map(a =>
+    else actCol.append(h('ol', { class: 'timeline' }, day.activity.map((a, i) => [a, i]).reverse().map(([a, i]) =>
       h('li', {},
         h('time', { datetime: a.at, text: formatTime(a.at) }),
         h('span', { class: `tag tag-${a.type}`, text: ACTIVITY_LABELS[a.type] || a.type }),
-        h('span', { text: a.text + (a.detail ? ` (${a.detail})` : '') })))));
+        h('span', { text: a.text + (a.detail ? ` (${a.detail})` : '') }),
+        h('button', { class: 'btn tiny danger', type: 'button', text: '×', title: 'Delete this activity entry',
+          'aria-label': `Delete activity: ${ACTIVITY_LABELS[a.type] || a.type} ${a.text} at ${formatTime(a.at)}`,
+          onclick: () => deleteActivity(viewedDay, i, a) })))));
 
     cols.append(tasksCol, actCol);
     box.append(cols);
@@ -676,6 +653,16 @@ function renderHistoryRange(box, period, range) {
   }
   if (pondSection) box.append(pondSection);
   if (summary.notes.length) box.append(renderNotesSection(summary.notes, true));
+}
+
+// Remove one entry from a day's activity log (the checklist itself is unchanged).
+function deleteActivity(key, index, entry) {
+  const day = state.history[key];
+  if (!day || day.activity[index] !== entry) return;
+  if (!confirm(`Delete this activity entry?\n${formatTime(entry.at)} · ${ACTIVITY_LABELS[entry.type] || entry.type}: ${entry.text}`)) return;
+  day.activity.splice(index, 1);
+  saveData();
+  renderHistory();
 }
 
 function openDay(key) {
@@ -1112,17 +1099,6 @@ function renderAll() {
   if (activeTab === 'history') renderHistory();
 }
 
-// One <datalist> per category so every add box offers a dropdown of options.
-function suggestionListId(category) {
-  const i = CATEGORIES.indexOf(category);
-  return i >= 0 ? `suggest-${i}` : null;
-}
-
-function buildSuggestionLists() {
-  CATEGORIES.forEach(c => document.body.append(
-    h('datalist', { id: suggestionListId(c) }, (SUGGESTIONS[c] || []).map(sug => h('option', { value: sug })))));
-}
-
 // Global form: "Pick a suggested task" dropdown for the chosen category.
 function renderPickList() {
   const category = $('#globalCategory').value;
@@ -1133,13 +1109,11 @@ function renderPickList() {
   pick.append(h('option', { value: '', text: ideas.length ? `Pick a suggested task (${ideas.length})` : 'All suggestions added' }));
   ideas.forEach(sug => pick.append(h('option', { value: sug, text: sug })));
   pick.disabled = !ideas.length;
-  $('#globalTaskText').setAttribute('list', suggestionListId(category));
 }
 
 function initEvents() {
   const select = $('#globalCategory');
   CATEGORIES.forEach(c => select.append(h('option', { text: c })));
-  buildSuggestionLists();
   select.addEventListener('change', renderPickList);
   $('#globalSuggestion').addEventListener('change', e => {
     if (e.target.value) addTask(select.value, e.target.value);

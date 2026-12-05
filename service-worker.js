@@ -1,5 +1,5 @@
 // Network-first so updates show up right away; cached copy is the offline fallback.
-const CACHE_NAME = "daily-graph-pro-v4";
+const CACHE_NAME = "daily-graph-pro-v5";
 
 const FILES_TO_CACHE = [
   "./",
