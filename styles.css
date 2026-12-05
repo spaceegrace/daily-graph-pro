@@ -50,12 +50,6 @@ body {
   justify-content: center;
   line-height: 1.45;
 }
-/* little pond friends in the corners */
-body::before, body::after {
-  position: fixed; bottom: 10px; font-size: 2.4rem; pointer-events: none; opacity: .85; z-index: 0;
-}
-body::before { content: "🌷🌿"; left: 14px; }
-body::after { content: "🍄🐸"; right: 14px; }
 .app { width: 100%; max-width: var(--max-width); position: relative; z-index: 1; }
 h1, h2, h3, h4 { margin: 0; }
 h1 { font-size: 1.6rem; font-weight: 800; color: var(--accent-text); letter-spacing: -.01em; }
@@ -172,18 +166,6 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 .completed-section summary::after { content: " 🐸"; }
 .add-task-row { margin-top: 10px; }
 
-/* Suggestions */
-.suggestions { margin-top: 10px; }
-.suggestions summary { cursor: pointer; font-size: .85rem; font-weight: 800; color: var(--accent-text); padding: 2px 0; }
-.suggestions summary::after { content: " 🌿"; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.chip {
-  font: inherit; font-size: .85rem; font-weight: 700; padding: 4px 12px; border-radius: 999px; cursor: pointer;
-  border: 2px dashed var(--accent); background: var(--accent-soft); color: var(--text); transition: transform .1s;
-}
-.chip:hover, .chip:focus-visible { border-style: solid; transform: translateY(-1px) rotate(-1deg); }
-.chip:focus-visible { outline: 3px solid var(--leaf); outline-offset: 2px; }
-
 /* Brain dump & evening review */
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 #eveningTitle::before { content: "🌙 "; }
@@ -281,10 +263,23 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 .segmented input:checked + span { background: var(--accent); color: var(--on-accent); }
 .segmented input:focus-visible + span { outline: 3px solid var(--leaf); outline-offset: -3px; }
 
+/* Emoji banner at the bottom of the page */
+.emoji-banner {
+  margin-top: 22px; padding: 10px 16px; text-align: center;
+  font-size: 1.6rem; letter-spacing: .35em; line-height: 1.4;
+  background: var(--card); border: 2px solid var(--border); border-radius: 999px;
+  box-shadow: var(--shadow); overflow: hidden; white-space: nowrap;
+}
+
+/* Activity entries in History can be deleted */
+.timeline li { grid-template-columns: 70px 92px 1fr auto; align-items: center; }
+.timeline .btn.tiny { padding: 0 8px; }
+
 /* Footer note */
 .panel > p.muted { text-align: center; }
 
 @media (max-width: 700px) {
+  .emoji-banner { font-size: 1.25rem; letter-spacing: .2em; }
   body { padding: 12px 10px 70px; }
   h1 { font-size: 1.25rem; }
   h1::after { content: none; }
@@ -300,7 +295,6 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
   .form-inline { flex-wrap: wrap; }
   .form-inline .input.grow { flex-basis: 100%; }
   .push-right { margin-left: 0; width: 100%; }
-  body::before, body::after { font-size: 1.8rem; opacity: .6; }
 }
 
 /* =========================================================

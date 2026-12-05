@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
   <div class="app">
@@ -52,7 +52,7 @@
       <form id="globalAddTaskForm" class="card form-inline" autocomplete="off">
         <select id="globalCategory" class="input" aria-label="Category"></select>
         <select id="globalSuggestion" class="input" aria-label="Pick a suggested task"></select>
-        <input id="globalTaskText" class="input grow" type="text" placeholder="Add a task..." aria-label="Task text" />
+        <input id="globalTaskText" class="input grow" type="text" placeholder="Or type your own task..." aria-label="Task text" />
         <button type="submit" class="btn">Add task</button>
       </form>
 
@@ -333,14 +333,16 @@
         <span id="summaryStatus" class="muted small" role="status"></span>
       </div>
     </section>
+
+    <footer class="emoji-banner" aria-hidden="true">🌷🐸🌿🌸🍄🪷🐸🌼🍃🌷🐸🌸</footer>
   </div>
 
   <script src="vendor/jspdf.umd.min.js"></script>
   <script src="vendor/chart.umd.min.js"></script>
   <script src="vendor/exceljs.min.js"></script>
   <script src="vendor/FileSaver.min.js"></script>
-  <script src="app.js?v=8"></script>
-  <script src="pond.js?v=8"></script>
+  <script src="app.js?v=9"></script>
+  <script src="pond.js?v=9"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('service-worker.js').catch(() => {});
