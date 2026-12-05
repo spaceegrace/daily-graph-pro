@@ -1,112 +1,87 @@
-# 🐸 Daily Graph Pro
+# 🐸 Daily Checklist Hub + Progress Pond
 
-A cozy, frog-themed daily dashboard that combines two earlier projects:
+A cozy, frog-themed daily app that runs entirely in the browser. It combines two projects:
 
-* **Progress Pond** (`daily-checklist-hub-2`): wellness and diabetes tracking on a multi-layer trend graph
-* **Daily Checklist Hub** (`daily-checklist-hub-4`): a categorized daily task checklist with dark mode and automatic daily reset
+* **Daily Checklist Hub** (`daily-checklist-hub-4`): the base app, with its tabs, pink theme, history and PDF summaries
+* **Progress Pond** (`daily-checklist-hub-2`): the wellness and diabetes tracker, now its own **Progress Pond** tab
 
-Your checklist and your health data now live on **one graph**, so you can see how mood, glucose, stress and energy line up with getting things done.
+Open `index.html`. There is no build step.
 
 ---
 
-## ✨ Features
+## 🌸 Motivational quotes
 
-### 📈 Daily Graph
+A frog quote shows at the top of the app, and a different one appears each time you open it (never the same one twice in a row). Tap × to hide it for that visit.
 
-One Chart.js graph plotting:
+## Tabs
 
-* 🩸 glucose, 🥣 carbs, 💉 insulin, 💧 water
-* 😊 mood, 🧠 stress, ⚡ energy
-* 😴 sleep hours and sleep quality
-* 🏃 exercise minutes
-* ✅ **Checklist %**: a stepped line that climbs each time you check off a task
+### 🌱 Today
+A recurring checklist grouped by category (Morning Routine, Top 3 Priorities, Focus Blocks, Homework/Tasks, Environment Reset, Evening Review).
+Tick tasks off, double-click to edit, add from suggestions, and watch the frog hop along the progress bar.
+Evening Review can export today's PDF, delete completed tasks, or clear the list.
 
-Use the ◀ / ▶ buttons or the date picker to look back at any previous day.
-Right-hand axes only appear for data you've logged that day.
+### 🪷 Progress Pond
+* **Pond Trends graph** (Chart.js): glucose, carbs, insulin, water, mood, stress, energy, sleep hours and quality, and exercise. Axes only appear for data you've logged.
+* Average, high, low and stability score, plus **Gentle Pattern Insights**
+* **Log Time**: set the time before logging past entries
+* Mood emojis, stats tracker, sleep, stress and energy, symptoms, exercise, 8-glass hydration
+* **Daily Hops**: quick goals with priorities (high-priority ones listed first) and a progress bar
+* **Achievements**: completed goals, tracker history and symptoms, with Export Excel, Clear Day and Reset All
 
-### ✅ Daily Checklist
+### 🌸 History
+View your history by **Day**, **Week** (Mon–Sun) or **Month**, using the switch at the top of the tab. Prev/Next move by recorded day, week or month, and the date picker jumps anywhere.
 
-* Six categories: Morning Routine, Top 3 Priorities, Focus Blocks, Homework/Tasks, Environment Reset, Evening Review
-* Priorities (Low 🌱 / Med 🌿 / High 🔥), with high-priority tasks shown first
-* Add from the main form or straight into a category
-* Double-click (or press Enter) to edit a task inline
-* Completed tasks collapse into a "Completed" section per category
-* **Tasks repeat daily**: they uncheck themselves at midnight, so the list works as a routine
-* Animated progress bar in the header
+* **Day:** that day's checklist and activity, the Progress Pond graph and summary, hops completed, and Brain Dump notes
+* **Week / Month:** days tracked, tasks done, average completion and perfect days; a day-by-day list (tap a day to open it); completion by category; most consistent and most-missed tasks; the Progress Pond graph and summary for the whole period; hops completed; and Brain Dump notes
 
-### 📊 Analytics + 🌸 Gentle Insights
+**Summary PDF:** downloads a report for the day, week or month you're viewing. Choose what goes in it (your choices are remembered):
 
-Average, high, low, time in range (70–180 mg/dL), stability score and checklist completion.
-Insights connect the checklist with health data, e.g. heavy-stress days with low completion, or bright moods while checking things off.
+* **Tasks:** the checklist for each day
+* **Hops:** Progress Pond hops completed in the period, plus any still open if the period includes today
+* **Brain Dump notes**
+* **Progress Pond graph:** the trend graph and a summary of glucose, carbs, insulin, water, sleep, moods, stress, energy, exercise and symptoms
+* **Activity log**
 
-### 🏆 Achievements Drawer
+Evening Review's **Export PDF** saves today's tasks, hops, activity and Brain Dump notes; tick "with Progress Pond graph" to add the graph.
 
-Tasks completed, tracker history and symptoms for the selected day, with delete buttons.
+### 🍃 Brain Dump
+A draft box that autosaves, plus a dated list of saved notes.
 
-### 🌙 Dark Mode
-
-Toggle in the header. Your choice is remembered, and the graph colors adapt.
-
-### 📁 Excel Export
-
-Downloads an `.xlsx` for the selected day with:
-
-* **Daily Report**: graph image, summary stats, completed tasks, symptoms, sleep
-* **All Logs**: every entry, sorted by time
-* **Checklist**: your full task list with today's status
-
-### 📱 Installable PWA
-
-Includes a manifest and service worker. Cached files are served when you're offline.
+🌙 **Dark mode** applies everywhere, including the graph.
 
 ---
 
 ## 💾 Data
 
-Everything is stored locally in your browser (`localStorage`, key `DailyGraphPro_v1`). No account, no backend.
+Everything stays in your browser's `localStorage`. Nothing is sent anywhere.
 
-**Migrating from the old apps:** the first time Daily Graph Pro opens on the same site
-(e.g. the same `username.github.io` GitHub Pages domain), it imports your existing data:
+| Key | Holds |
+| --- | --- |
+| `dailyChecklistData` | checklist, history, brain dump, settings |
+| `ProgressPond_V25` | Progress Pond logs and hops |
+| `ProgressPond_lastQuote` | which quote was shown last |
 
-* Progress Pond logs, completed goals and active "hops" (hops become tasks under *Top 3 Priorities*)
-* Daily Checklist Hub tasks and dark-mode setting
+These are the same keys the two original apps used. If this app is hosted on the same site as the old ones (for example the same `username.github.io` GitHub Pages domain), existing data shows up automatically.
 
-Each entry is now stamped with its date, so days no longer blend together on the graph.
+## 📁 Files
 
----
+* `index.html`, `styles.css`: page and theme
+* `app.js`: Today, History, Brain Dump, tabs, dark mode, PDF export
+* `pond.js`: the Progress Pond tab, quotes, graph and Excel export
+* `vendor/`: libraries bundled locally so everything works offline: [jsPDF](https://github.com/parallax/jsPDF) 2.5.2, [Chart.js](https://www.chartjs.org/) 4.5.1, [ExcelJS](https://github.com/exceljs/exceljs) 4.4.0, [FileSaver.js](https://github.com/eligrey/FileSaver.js) 2.0.5 (all MIT; licenses included)
+* `manifest.json`, `service-worker.js`, `frogicon.png`: installable PWA with offline support
 
-## 🛠️ Tech Stack
-
-* HTML5, CSS3, vanilla JavaScript (no build step)
-* [Chart.js](https://www.chartjs.org/)
-* [ExcelJS](https://github.com/exceljs/exceljs) + [FileSaver.js](https://github.com/eligrey/FileSaver.js)
-
----
-
-## 📦 Running It
+## 📦 Running it
 
 ```bash
-git clone https://github.com/spaceegrace/daily-graph-pro.git
-cd daily-graph-pro
 python3 -m http.server 8000   # then open http://localhost:8000
 ```
 
-Opening `index.html` directly also works. The service worker (offline support) only runs when the page is served over HTTP(S).
-
-To publish, enable **GitHub Pages** for the `main` branch in the repo settings.
-
----
-
-## 🐸 Philosophy
-
-> Health data should feel compassionate, not punishing.
-
-Daily Graph Pro aims to make tracking feel encouraging, reflective and calm, whether you're logging a glucose reading or checking off "make the bed."
+Opening `index.html` directly also works. The service worker only runs when served over HTTP(S).
+To publish, enable **GitHub Pages** for the `main` branch.
 
 ---
 
-## 📄 License
+> Health data should feel compassionate, not punishing. 🐸
 
-MIT. See [LICENSE](LICENSE).
-
-Created by Grace Amos 🐸✨
+MIT License. Created by Grace Amos 🐸✨

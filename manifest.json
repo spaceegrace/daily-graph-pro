@@ -1,10 +1,10 @@
 {
-  "name": "Daily Graph Pro",
-  "short_name": "Graph Pro",
+  "name": "Daily Checklist Hub",
+  "short_name": "Daily Hub",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#ffe5ec",
-  "theme_color": "#9ed5a0",
+  "background_color": "#fff0f6",
+  "theme_color": "#d6337f",
   "icons": [
     { "src": "frogicon.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" }
   ]

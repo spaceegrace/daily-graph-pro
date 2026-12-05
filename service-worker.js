@@ -1,13 +1,18 @@
 // Network-first so updates show up right away; cached copy is the offline fallback.
-const CACHE_NAME = "daily-graph-pro-v1";
+const CACHE_NAME = "daily-graph-pro-v4";
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./styles.css",
-  "./script.js",
+  "./app.js",
+  "./pond.js",
   "./manifest.json",
-  "./frogicon.png"
+  "./frogicon.png",
+  "./vendor/jspdf.umd.min.js",
+  "./vendor/chart.umd.min.js",
+  "./vendor/exceljs.min.js",
+  "./vendor/FileSaver.min.js"
 ];
 
 self.addEventListener("install", event => {
@@ -36,6 +41,6 @@ self.addEventListener("fetch", event => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });
