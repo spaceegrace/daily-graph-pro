@@ -166,6 +166,32 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 .completed-section summary::after { content: " 🐸"; }
 .add-task-row { margin-top: 10px; }
 
+/* Today's Pond Averages: collapsible sections like "Completed" */
+#pondAvgTitle::before { content: "🐸 "; }
+#pondAvgTitle::after { content: " 🪷"; }
+.avg-section { border-radius: 14px; background: var(--soft); margin: 6px 0; border: 2px solid transparent; }
+.avg-section[open] { border-color: var(--border); }
+.avg-section > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px; font-weight: 800;
+}
+.avg-section > summary::-webkit-details-marker { display: none; }
+.avg-section > summary::after { content: "▸"; margin-left: 4px; color: var(--muted); transition: transform .15s; }
+.avg-section[open] > summary::after { transform: rotate(90deg); }
+.avg-section > summary:focus-visible { outline: 3px solid var(--leaf); outline-offset: 2px; border-radius: 12px; }
+.avg-emoji { font-size: 1.4rem; line-height: 1; }
+.avg-title { flex: 1; }
+.avg-value { font-weight: 900; color: var(--accent-text); text-align: right; }
+.avg-value.none { color: var(--muted); font-weight: 700; font-size: .85rem; }
+.avg-body { padding: 0 14px 12px 46px; }
+.avg-body p { margin: 4px 0; }
+.avg-body ul { margin: 4px 0; padding-left: 18px; }
+.avg-note { color: var(--leaf); font-weight: 800; }
+.avg-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.avg-chip { background: var(--card); border: 2px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: .85rem; font-weight: 700; }
+.droplets { font-size: 1.35rem; letter-spacing: .12em; }
+.droplets .empty-drop { filter: grayscale(1) opacity(.3); }
+
 /* Brain dump & evening review */
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 #eveningTitle::before { content: "🌙 "; }
@@ -280,6 +306,7 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 
 @media (max-width: 700px) {
   .emoji-banner { font-size: 1.25rem; letter-spacing: .2em; }
+  .avg-body { padding-left: 14px; }
   body { padding: 12px 10px 70px; }
   h1 { font-size: 1.25rem; }
   h1::after { content: none; }
