@@ -592,10 +592,18 @@ body { padding-bottom: calc(var(--tabbar-h) + 28px + env(safe-area-inset-bottom,
    No page zoom (pinch or double-tap); only the graphs zoom
    ========================================================= */
 html, body { touch-action: pan-x pan-y; }
-.chart-container canvas { touch-action: pan-y; }
-.zoom-reset {
-  display: block; margin: 8px auto 0;
-  background: var(--accent); color: var(--on-accent); border: none; border-radius: 999px;
-  padding: 5px 12px; font: inherit; font-size: .8rem; font-weight: 800; cursor: pointer; box-shadow: var(--shadow);
+.chart-container { overflow: hidden; border-radius: 12px; }
+.zoom-stage { position: absolute; inset: 0; transform-origin: 0 0; touch-action: pan-x pan-y; }
+/* Zoomed in: one finger moves the picture instead of scrolling the page. */
+.chart-container.zoomed .zoom-stage { touch-action: none; cursor: grab; }
+.chart-container.zoomed { box-shadow: inset 0 0 0 2px var(--accent); }
+.zoom-bar { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 8px; }
+.zoom-btn {
+  background: var(--card); color: var(--text); border: 2px solid var(--border); border-radius: 999px;
+  padding: 5px 12px; font: inherit; font-size: .9rem; font-weight: 800; cursor: pointer;
 }
+.zoom-btn:hover { border-color: var(--accent); }
+.zoom-btn:focus-visible { outline: 3px solid var(--leaf); outline-offset: 2px; }
+.zoom-reset-btn { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.zoom-level { min-width: 3.5em; text-align: center; font-weight: 800; color: var(--muted); font-size: .85rem; }
 .chart-hint { margin: 6px 0 0; text-align: center; }

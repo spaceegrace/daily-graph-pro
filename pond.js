@@ -1270,135 +1270,173 @@ function renderInsightPanel() {
         enableChartZoom(canvas);
     }
 
-    /* ---------- Graph zoom ----------
-       The page itself can't be zoomed (see index.html / styles.css), but the graphs can:
-       pinch (or Ctrl + scroll / trackpad pinch) zooms the time axis, one finger or the
-       mouse drags sideways when zoomed in, and double-tap or "Reset zoom" goes back.
-       One finger up and down still scrolls the page. Listeners go on the canvas once;
-       they act on whichever chart is drawn in it now (charts are redrawn often). */
+    /* ---------- Graph zoom (like zooming into a picture) ----------
+       The page itself can't be zoomed (see index.html / styles.css), but each graph can,
+       like a magnifying glass over the whole graph: lines, axes, labels and legend.
+       Pinch in or out, or use the 🔍 buttons; drag to look around when zoomed in;
+       double-tap zooms in there, or back out if already zoomed. On a computer, Ctrl +
+       scroll or a trackpad pinch zooms and dragging moves. When not zoomed, one finger
+       scrolls the page as usual. The canvas sits in a .zoom-stage that gets a CSS
+       transform; the chart is redrawn at a higher resolution so it stays sharp. */
+    var ZOOM_MIN = 1, ZOOM_MAX = 5;
+
     function enableChartZoom(canvas) {
-        var holder = canvas.parentElement;
-        if (!holder || canvas.dataset.zoomReady) {
-            var existing = holder && holder.nextElementSibling;
-            if (existing && !existing.classList.contains("zoom-reset")) existing = null;
-            if (existing) existing.hidden = true; // a fresh chart starts zoomed out
-            return;
-        }
-        canvas.dataset.zoomReady = "1";
+        var stage = canvas.parentElement;
+        var holder = stage && stage.parentElement;
+        if (!stage || !holder || !stage.classList.contains("zoom-stage")) return;
+        if (stage._zoom) { stage._zoom.sharpen(); return; } // new chart, same canvas: keep the zoom
 
-        var resetBtn = document.createElement("button");
-        resetBtn.type = "button";
-        resetBtn.className = "zoom-reset";
-        resetBtn.textContent = "Reset zoom";
-        resetBtn.hidden = true;
-        holder.insertAdjacentElement("afterend", resetBtn);
+        var z = { s: 1, x: 0, y: 0 };
+        var sharpenTimer = null;
 
-        function chart() { return Chart.getChart(canvas); }
-        function count(c) { return (c.options.scales.x.labels || []).length; }
-        function view(c) {
-            var n = count(c), x = c.options.scales.x;
-            return { lo: typeof x.min === "number" ? x.min : 0, hi: typeof x.max === "number" ? x.max : n - 1, n: n };
-        }
-        function setView(c, lo, hi) {
-            var n = count(c);
-            var span = Math.max(1, Math.min(n - 1, hi - lo));
-            lo = Math.max(0, Math.min(n - 1 - span, lo));
-            lo = Math.round(lo);
-            hi = Math.round(lo + span);
-            var zoomed = lo > 0 || hi < n - 1;
-            c.options.scales.x.min = zoomed ? lo : undefined;
-            c.options.scales.x.max = zoomed ? hi : undefined;
-            c.update("none");
+        // Toolbar under the graph: zoom out, zoom level, zoom in, reset.
+        var bar = document.createElement("div");
+        bar.className = "zoom-bar";
+        bar.innerHTML =
+            '<button type="button" class="zoom-btn" data-z="out" aria-label="Zoom out of the graph">🔍➖</button>' +
+            '<span class="zoom-level" aria-live="polite">100%</span>' +
+            '<button type="button" class="zoom-btn" data-z="in" aria-label="Zoom into the graph">🔍➕</button>' +
+            '<button type="button" class="zoom-btn zoom-reset-btn" data-z="reset" hidden>Reset</button>';
+        holder.insertAdjacentElement("afterend", bar);
+        var level = bar.querySelector(".zoom-level");
+        var resetBtn = bar.querySelector("[data-z=reset]");
+
+        function size() { return { w: holder.clientWidth, h: holder.clientHeight }; }
+        function apply() {
+            var d = size();
+            z.s = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z.s));
+            // Keep the graph covering the box: no empty space at the edges.
+            z.x = Math.min(0, Math.max(d.w - d.w * z.s, z.x));
+            z.y = Math.min(0, Math.max(d.h - d.h * z.s, z.y));
+            stage.style.transform = z.s === 1 ? "" : "translate(" + z.x + "px," + z.y + "px) scale(" + z.s + ")";
+            var zoomed = z.s > 1.001;
+            holder.classList.toggle("zoomed", zoomed);
+            level.textContent = Math.round(z.s * 100) + "%";
             resetBtn.hidden = !zoomed;
+            clearTimeout(sharpenTimer);
+            sharpenTimer = setTimeout(sharpen, 150);
         }
-        function reset() {
-            var c = chart();
+        // Redraw at a resolution that matches the zoom (capped so phones don't run out of memory).
+        function sharpen() {
+            var c = Chart.getChart(canvas);
             if (!c) return;
-            c.options.scales.x.min = undefined;
-            c.options.scales.x.max = undefined;
-            c.update("none");
-            resetBtn.hidden = true;
+            var d = size();
+            var want = (window.devicePixelRatio || 1) * z.s;
+            var cap = Math.sqrt(8e6 / Math.max(1, d.w * d.h)); // at most ~8 million pixels
+            var ratio = Math.max(1, Math.min(want, cap));
+            if (Math.abs((c.options.devicePixelRatio || 0) - ratio) < 0.05) return;
+            c.options.devicePixelRatio = ratio;
+            // Pass the real size: measuring the zoomed (transformed) canvas would give a bigger one.
+            c.resize(d.w, d.h);
         }
-        // Zoom by `factor` (>1 = in) around a point at fraction f across the plot.
-        function zoomAt(c, start, f, factor) {
-            if (start.n < 3) return;
-            var span0 = start.hi - start.lo;
-            var span = Math.max(1, Math.min(start.n - 1, span0 / factor));
-            var center = start.lo + f * span0;
-            setView(c, center - f * span, center - f * span + span);
+        // Zoom to scale s, keeping the point (px, py) in the box where it is.
+        function zoomTo(s, px, py) {
+            s = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, s));
+            var gx = (px - z.x) / z.s, gy = (py - z.y) / z.s; // point on the unzoomed graph
+            z.s = s;
+            z.x = px - gx * s;
+            z.y = py - gy * s;
+            apply();
         }
-        function fractionAt(c, clientX) {
-            var r = canvas.getBoundingClientRect(), a = c.chartArea;
-            return Math.max(0, Math.min(1, (clientX - r.left - a.left) / Math.max(1, a.right - a.left)));
+        function centre() { var d = size(); return [d.w / 2, d.h / 2]; }
+        function local(clientX, clientY) {
+            var r = holder.getBoundingClientRect();
+            return [clientX - r.left, clientY - r.top];
         }
-        resetBtn.addEventListener("click", reset);
+        function reset() { z = { s: 1, x: 0, y: 0 }; apply(); }
 
-        // Touch: two fingers pinch, one finger drags sideways when zoomed, double-tap resets.
-        var pinch = null, drag = null, lastTap = 0;
-        canvas.addEventListener("touchstart", function (e) {
-            var c = chart();
-            if (!c) return;
+        bar.addEventListener("click", function (e) {
+            var btn = e.target.closest("[data-z]");
+            if (!btn) return;
+            var c = centre();
+            if (btn.dataset.z === "in") zoomTo(z.s * 1.5, c[0], c[1]);
+            else if (btn.dataset.z === "out") zoomTo(z.s / 1.5, c[0], c[1]);
+            else reset();
+        });
+
+        // Touch: pinch zooms (in or out), one finger moves around when zoomed, double-tap zooms.
+        var pinch = null, drag = null, lastTap = null;
+        holder.addEventListener("touchstart", function (e) {
             if (e.touches.length === 2) {
                 var a = e.touches[0], b = e.touches[1];
-                pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, f: fractionAt(c, (a.clientX + b.clientX) / 2), start: view(c) };
+                var mid = local((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+                pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, s: z.s, x: z.x, y: z.y, mid: mid };
                 drag = null;
                 e.preventDefault();
             } else if (e.touches.length === 1) {
-                drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, start: view(c), moving: false };
+                drag = { cx: e.touches[0].clientX, cy: e.touches[0].clientY, x: z.x, y: z.y, moved: false };
             }
         }, { passive: false });
-        canvas.addEventListener("touchmove", function (e) {
-            var c = chart();
-            if (!c) return;
+        holder.addEventListener("touchmove", function (e) {
             if (pinch && e.touches.length === 2) {
                 var a = e.touches[0], b = e.touches[1];
-                zoomAt(c, pinch.start, pinch.f, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch.d);
+                var mid = local((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+                var s = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, pinch.s * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch.d));
+                // The graph point that was under the fingers' midpoint follows the midpoint.
+                var gx = (pinch.mid[0] - pinch.x) / pinch.s, gy = (pinch.mid[1] - pinch.y) / pinch.s;
+                z.s = s;
+                z.x = mid[0] - gx * s;
+                z.y = mid[1] - gy * s;
+                apply();
                 e.preventDefault();
-            } else if (drag && e.touches.length === 1) {
-                var dx = e.touches[0].clientX - drag.x, dy = e.touches[0].clientY - drag.y;
-                var zoomed = drag.start.lo > 0 || drag.start.hi < drag.start.n - 1;
-                if (!drag.moving && zoomed && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) drag.moving = true;
-                if (drag.moving) {
-                    var perIndex = (c.chartArea.right - c.chartArea.left) / Math.max(1, drag.start.hi - drag.start.lo);
-                    var shift = -dx / perIndex;
-                    setView(c, drag.start.lo + shift, drag.start.hi + shift);
-                    e.preventDefault();
-                }
+            } else if (drag && e.touches.length === 1 && z.s > 1.001) {
+                var dx = e.touches[0].clientX - drag.cx, dy = e.touches[0].clientY - drag.cy;
+                if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true;
+                z.x = drag.x + dx;
+                z.y = drag.y + dy;
+                apply();
+                e.preventDefault();
+            } else if (drag) {
+                var t = e.touches[0];
+                if (Math.abs(t.clientX - drag.cx) + Math.abs(t.clientY - drag.cy) > 6) drag.moved = true;
             }
         }, { passive: false });
-        canvas.addEventListener("touchend", function (e) {
+        holder.addEventListener("touchend", function (e) {
             if (e.touches.length < 2) pinch = null;
-            if (e.touches.length === 0) {
-                var wasDrag = drag && drag.moving;
-                drag = null;
-                var now = Date.now();
-                if (!wasDrag && e.changedTouches.length === 1 && now - lastTap < 300) { reset(); lastTap = 0; }
-                else lastTap = now;
+            if (e.touches.length === 1) { // one finger lifted after a pinch: carry on moving with the other
+                drag = { cx: e.touches[0].clientX, cy: e.touches[0].clientY, x: z.x, y: z.y, moved: true };
+                return;
             }
-        });
+            if (e.touches.length) return;
+            var t = e.changedTouches[0];
+            var tapped = drag && !drag.moved && e.changedTouches.length === 1;
+            drag = null;
+            if (!tapped) { lastTap = null; return; }
+            var now = Date.now(), p = local(t.clientX, t.clientY);
+            if (lastTap && now - lastTap.t < 320 && Math.hypot(p[0] - lastTap.p[0], p[1] - lastTap.p[1]) < 40) {
+                if (z.s > 1.001) reset(); else zoomTo(2.5, p[0], p[1]);
+                lastTap = null;
+                e.preventDefault();
+            } else {
+                lastTap = { t: now, p: p };
+            }
+        }, { passive: false });
 
-        // Mouse / trackpad: Ctrl + scroll or trackpad pinch zooms, drag pans, double-click resets.
-        canvas.addEventListener("wheel", function (e) {
+        // Mouse / trackpad.
+        holder.addEventListener("wheel", function (e) {
             if (!e.ctrlKey) return; // plain scrolling keeps scrolling the page
-            var c = chart();
-            if (!c) return;
             e.preventDefault();
-            zoomAt(c, view(c), fractionAt(c, e.clientX), Math.exp(-e.deltaY * 0.01));
+            var p = local(e.clientX, e.clientY);
+            zoomTo(z.s * Math.exp(-e.deltaY * 0.01), p[0], p[1]);
         }, { passive: false });
         var mouse = null;
-        canvas.addEventListener("mousedown", function (e) {
-            var c = chart();
-            if (c) mouse = { x: e.clientX, start: view(c) };
+        holder.addEventListener("mousedown", function (e) {
+            if (z.s > 1.001) { mouse = { cx: e.clientX, cy: e.clientY, x: z.x, y: z.y }; e.preventDefault(); }
         });
         window.addEventListener("mousemove", function (e) {
-            var c = mouse && chart();
-            if (!c || (mouse.start.lo === 0 && mouse.start.hi === mouse.start.n - 1)) return;
-            var perIndex = (c.chartArea.right - c.chartArea.left) / Math.max(1, mouse.start.hi - mouse.start.lo);
-            var shift = -(e.clientX - mouse.x) / perIndex;
-            setView(c, mouse.start.lo + shift, mouse.start.hi + shift);
+            if (!mouse) return;
+            z.x = mouse.x + e.clientX - mouse.cx;
+            z.y = mouse.y + e.clientY - mouse.cy;
+            apply();
         });
         window.addEventListener("mouseup", function () { mouse = null; });
-        canvas.addEventListener("dblclick", reset);
+        holder.addEventListener("dblclick", function (e) {
+            var p = local(e.clientX, e.clientY);
+            if (z.s > 1.001) reset(); else zoomTo(2.5, p[0], p[1]);
+        });
+        window.addEventListener("resize", function () { if (z.s > 1.001) apply(); });
+
+        stage._zoom = { sharpen: sharpen, reset: reset };
     }
 
     /* ---------- Day helpers (used for the PDF report) ---------- */
