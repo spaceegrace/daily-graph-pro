@@ -1274,11 +1274,14 @@ function renderInsightPanel() {
        The page itself can't be zoomed (see index.html / styles.css), but each graph can,
        like a magnifying glass over the whole graph: lines, axes, labels and legend.
        Pinch in or out, or use the 🔍 buttons; drag to look around when zoomed in;
-       double-tap zooms in there, or back out if already zoomed. On a computer, Ctrl +
+       zoom out below 100% (down to 10%) to see everything smaller, still filling the box;
+       double-tap zooms in there, or back to 100% if zoomed. On a computer, Ctrl +
        scroll or a trackpad pinch zooms and dragging moves. When not zoomed, one finger
        scrolls the page as usual. The canvas sits in a .zoom-stage that gets a CSS
        transform; the chart is redrawn at a higher resolution so it stays sharp. */
-    var ZOOM_MIN = 1, ZOOM_MAX = 5;
+    var ZOOM_MIN = 0.1, ZOOM_MAX = 5;
+    // The levels the 🔍 buttons step through.
+    var ZOOM_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5];
 
     function enableChartZoom(canvas) {
         var stage = canvas.parentElement;
@@ -1300,34 +1303,58 @@ function renderInsightPanel() {
         holder.insertAdjacentElement("afterend", bar);
         var level = bar.querySelector(".zoom-level");
         var resetBtn = bar.querySelector("[data-z=reset]");
+        var inBtn = bar.querySelector("[data-z=in]"), outBtn = bar.querySelector("[data-z=out]");
+        // Next level up or down from the current zoom (pinching can land between levels).
+        function step(dir) {
+            var i;
+            if (dir > 0) { for (i = 0; i < ZOOM_STEPS.length; i++) if (ZOOM_STEPS[i] > z.s + 0.001) return ZOOM_STEPS[i]; return ZOOM_MAX; }
+            for (i = ZOOM_STEPS.length - 1; i >= 0; i--) if (ZOOM_STEPS[i] < z.s - 0.001) return ZOOM_STEPS[i];
+            return ZOOM_MIN;
+        }
 
         function size() { return { w: holder.clientWidth, h: holder.clientHeight }; }
         function apply() {
             var d = size();
             z.s = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z.s));
-            // Keep the graph covering the box: no empty space at the edges.
-            z.x = Math.min(0, Math.max(d.w - d.w * z.s, z.x));
-            z.y = Math.min(0, Math.max(d.h - d.h * z.s, z.y));
-            stage.style.transform = z.s === 1 ? "" : "translate(" + z.x + "px," + z.y + "px) scale(" + z.s + ")";
-            var zoomed = z.s > 1.001;
-            holder.classList.toggle("zoomed", zoomed);
+            if (z.s < 1) {
+                // Zoomed out: the graph is drawn on a bigger sheet (box size / zoom) and shrunk
+                // to fit, so it still fills the whole box: everything in it gets proportionally
+                // smaller, with more room around it, instead of becoming a small square.
+                z.x = 0;
+                z.y = 0;
+            } else {
+                // Zoomed in: keep the graph covering the box, no empty space at the edges.
+                z.x = Math.min(0, Math.max(d.w - d.w * z.s, z.x));
+                z.y = Math.min(0, Math.max(d.h - d.h * z.s, z.y));
+            }
+            var normal = Math.abs(z.s - 1) < 0.001;
+            stage.style.width = z.s < 1 ? d.w / z.s + "px" : "";
+            stage.style.height = z.s < 1 ? d.h / z.s + "px" : "";
+            stage.style.transform = normal ? "" : "translate(" + z.x + "px," + z.y + "px) scale(" + z.s + ")";
+            holder.classList.toggle("zoomed", z.s > 1.001);
+            holder.classList.toggle("zoomed-out", z.s < 0.999);
             level.textContent = Math.round(z.s * 100) + "%";
-            resetBtn.hidden = !zoomed;
+            resetBtn.hidden = normal;
+            outBtn.disabled = z.s <= ZOOM_MIN + 0.001;
+            inBtn.disabled = z.s >= ZOOM_MAX - 0.001;
             clearTimeout(sharpenTimer);
-            sharpenTimer = setTimeout(sharpen, 150);
+            // Zoomed out, redraw straight away so the bigger sheet is filled at once.
+            if (z.s < 1 || normal) sharpen(); else sharpenTimer = setTimeout(sharpen, 150);
         }
         // Redraw at a resolution that matches the zoom (capped so phones don't run out of memory).
         function sharpen() {
             var c = Chart.getChart(canvas);
             if (!c) return;
             var d = size();
+            var out = z.s < 1;
+            var w = out ? d.w / z.s : d.w, h = out ? d.h / z.s : d.h; // size of the sheet drawn on
             var want = (window.devicePixelRatio || 1) * z.s;
-            var cap = Math.sqrt(8e6 / Math.max(1, d.w * d.h)); // at most ~8 million pixels
-            var ratio = Math.max(1, Math.min(want, cap));
-            if (Math.abs((c.options.devicePixelRatio || 0) - ratio) < 0.05) return;
+            var cap = Math.sqrt(8e6 / Math.max(1, w * h)); // at most ~8 million pixels
+            var ratio = Math.max(out ? 0.1 : 1, Math.min(want, cap));
+            if (Math.abs((c.options.devicePixelRatio || 0) - ratio) < 0.01 && Math.abs(c.width - w) < 1 && Math.abs(c.height - h) < 1) return;
             c.options.devicePixelRatio = ratio;
-            // Pass the real size: measuring the zoomed (transformed) canvas would give a bigger one.
-            c.resize(d.w, d.h);
+            // Pass the size: measuring the zoomed (transformed) canvas would give the wrong one.
+            c.resize(w, h);
         }
         // Zoom to scale s, keeping the point (px, py) in the box where it is.
         function zoomTo(s, px, py) {
@@ -1349,8 +1376,8 @@ function renderInsightPanel() {
             var btn = e.target.closest("[data-z]");
             if (!btn) return;
             var c = centre();
-            if (btn.dataset.z === "in") zoomTo(z.s * 1.5, c[0], c[1]);
-            else if (btn.dataset.z === "out") zoomTo(z.s / 1.5, c[0], c[1]);
+            if (btn.dataset.z === "in") zoomTo(step(1), c[0], c[1]);
+            else if (btn.dataset.z === "out") zoomTo(step(-1), c[0], c[1]);
             else reset();
         });
 
@@ -1404,7 +1431,7 @@ function renderInsightPanel() {
             if (!tapped) { lastTap = null; return; }
             var now = Date.now(), p = local(t.clientX, t.clientY);
             if (lastTap && now - lastTap.t < 320 && Math.hypot(p[0] - lastTap.p[0], p[1] - lastTap.p[1]) < 40) {
-                if (z.s > 1.001) reset(); else zoomTo(2.5, p[0], p[1]);
+                if (Math.abs(z.s - 1) > 0.001) reset(); else zoomTo(2.5, p[0], p[1]);
                 lastTap = null;
                 e.preventDefault();
             } else {
@@ -1432,9 +1459,9 @@ function renderInsightPanel() {
         window.addEventListener("mouseup", function () { mouse = null; });
         holder.addEventListener("dblclick", function (e) {
             var p = local(e.clientX, e.clientY);
-            if (z.s > 1.001) reset(); else zoomTo(2.5, p[0], p[1]);
+            if (Math.abs(z.s - 1) > 0.001) reset(); else zoomTo(2.5, p[0], p[1]);
         });
-        window.addEventListener("resize", function () { if (z.s > 1.001) apply(); });
+        window.addEventListener("resize", function () { if (Math.abs(z.s - 1) > 0.001) apply(); });
 
         stage._zoom = { sharpen: sharpen, reset: reset };
     }
