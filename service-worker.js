@@ -1,5 +1,5 @@
 // Network-first so updates show up right away; cached copy is the offline fallback.
-const CACHE_NAME = "daily-graph-pro-v9";
+const CACHE_NAME = "daily-graph-pro-v11";
 
 const FILES_TO_CACHE = [
   "./",
@@ -7,6 +7,8 @@ const FILES_TO_CACHE = [
   "./styles.css",
   "./app.js",
   "./extras.js",
+  "./cloud-config.js",
+  "./cloud.js",
   "./pond.js",
   "./manifest.json",
   "./frogicon.png",
@@ -32,6 +34,8 @@ self.addEventListener("activate", event => {
 
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
+  // Only this app's own files: Google sign-in and Drive requests go straight to the network.
+  if (new URL(event.request.url).origin !== self.location.origin) return;
 
   event.respondWith(
     fetch(event.request)

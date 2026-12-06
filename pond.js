@@ -117,8 +117,9 @@
     function saveAndRefresh() {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(pondData));
         renderAll();
-        // Let the Today tab refresh its Pond Averages.
+        // Let the Today tab refresh its Pond Averages, and cloud sync know there's a change.
         document.dispatchEvent(new CustomEvent("pond:changed"));
+        document.dispatchEvent(new CustomEvent("pond:saved"));
     }
 
     // A different frog quote every time the app opens (never the same one twice in a row).
@@ -1957,6 +1958,12 @@ function renderInsightPanel() {
     window.ProgressPond = {
         refresh: function () {
             renderAll();
+        },
+        // Re-read saved data (after cloud sync brings in changes from another device).
+        reload: function () {
+            loadStorage();
+            renderAll();
+            document.dispatchEvent(new CustomEvent("pond:changed"));
         },
         pdfReport: pdfReport,
         rangeSummary: rangeSummary,

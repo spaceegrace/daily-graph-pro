@@ -519,3 +519,20 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
   .routine-head { flex-wrap: wrap; }
   .routine-head .input.grow { flex-basis: 100%; }
 }
+
+/* ---------- Cloud sync ---------- */
+.header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.cloud-pill {
+  background: var(--leaf-soft); color: var(--leaf); border: 2px solid var(--leaf); border-radius: 999px;
+  padding: 6px 12px; font: inherit; font-weight: 800; font-size: .85rem; cursor: pointer; white-space: nowrap;
+}
+.cloud-pill.warn { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.cloud-status.warn { color: var(--danger); font-weight: 700; }
+.cloud-status.busy { color: var(--muted); }
+.cloud-pass { margin-top: 10px; }
+.cloud-pass summary { cursor: pointer; font-weight: 700; color: var(--muted); }
+#cloudPassOn { flex-wrap: wrap; }
+#cloudSignIn { margin: 6px 0; }
+@media (max-width: 700px) {
+  .header-actions { flex-direction: column; align-items: flex-end; }
+}
