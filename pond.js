@@ -1166,7 +1166,8 @@ function renderInsightPanel() {
            return (m.icon || "") + " " + m.val;
        }, "mood");
 
-       pushItems(view.sugarLog, function (s) {
+       // CGM readings (every 5 minutes) are on the graph, not listed one by one.
+       pushItems(view.sugarLog.filter(function (s) { return !s.cgm; }), function (s) {
            return "🩸 " + fmtG(s.val);
        }, "sugar");
 
@@ -1538,6 +1539,8 @@ function renderInsightPanel() {
             });
         });
         out.taskLog = completedTasksBetween(startKey, endKey);
+        // Readings from your Nightscout (CGM) count as glucose everywhere: graph, stats, PDFs.
+        if (window.NightscoutCGM) out.sugarLog = out.sugarLog.concat(window.NightscoutCGM.readingsBetween(startKey, endKey));
         return out;
     }
 
@@ -1550,6 +1553,7 @@ function renderInsightPanel() {
                 if (k) days[k] = true;
             });
         });
+        if (window.NightscoutCGM) window.NightscoutCGM.daysWithReadings().forEach(function (k) { days[k] = true; });
         return Object.keys(days).sort();
     }
 
@@ -1927,6 +1931,17 @@ function renderInsightPanel() {
         var sortFn = function (arr) { return (arr || []).slice().sort(compareFn); };
 
         var sortedSugar = sortFn(logs.sugarLog);
+        // Over several days, one CGM reading every 30 minutes keeps the graph quick and readable.
+        if (multiDay) {
+            var seenSlot = {};
+            sortedSugar = sortedSugar.filter(function (s) {
+                if (!s.cgm) return true;
+                var slot = entryDayKey(s) + " " + Math.floor(timeToMinutes(s.fullDate) / 30);
+                if (seenSlot[slot]) return false;
+                seenSlot[slot] = true;
+                return true;
+            });
+        }
         var sortedMood = sortFn(logs.moodLog);
         var sortedCarbs = sortFn(logs.carbLog);
         var sortedWater = sortFn(logs.waterLog);
@@ -1951,10 +1966,14 @@ function renderInsightPanel() {
             .sort(compareFn);
 
         var labels = [];
+        var labelSeen = {};
 
         allEntries.forEach(function (entry) {
             var t = labelOf(entry);
-            if (labels.indexOf(t) === -1) labels.push(t);
+            if (!labelSeen[t]) {
+                labelSeen[t] = true;
+                labels.push(t);
+            }
         });
 
         var datasets = [];
@@ -1968,6 +1987,9 @@ function renderInsightPanel() {
                 borderColor: "#ef4444",
                 backgroundColor: "#ef4444",
                 tension: 0.3,
+                // CGM readings are small dots; glucose you logged yourself stays a full point.
+                pointRadius: sortedSugar.map(function (s) { return s.cgm ? 1.5 : 4; }),
+                borderWidth: sortedSugar.some(function (s) { return s.cgm; }) ? 2 : 3,
                 yAxisID: isMmol() ? "yGlucose" : "y"
             });
         }
@@ -2292,6 +2314,12 @@ function renderInsightPanel() {
             if (chart.canvas && !chart.canvas.contains(e.target)) clearChartSelection(chart);
         });
     }, true);
+
+    // New readings from Nightscout: redraw the graph, stats and the Today tab's averages.
+    document.addEventListener("cgm:updated", function () {
+        renderAll();
+        document.dispatchEvent(new CustomEvent("pond:changed"));
+    });
 
     // Ticking a task on the Today tab updates the graph's triangles.
     document.addEventListener("hub:saved", function () { renderChart(); });

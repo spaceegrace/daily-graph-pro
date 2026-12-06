@@ -1,7 +1,7 @@
 // Network-first so updates show up right away; cached copy is the offline fallback.
 // Only deletes this app's own old caches, so other apps on the same site (like Meal Pond) keep theirs.
 const CACHE_PREFIX = "daily-graph-pro-";
-const CACHE_NAME = CACHE_PREFIX + "v23";
+const CACHE_NAME = CACHE_PREFIX + "v24";
 
 const FILES_TO_CACHE = [
   "./",
@@ -11,6 +11,7 @@ const FILES_TO_CACHE = [
   "./extras.js",
   "./cloud-config.js",
   "./cloud.js",
+  "./nightscout.js",
   "./pond.js",
   "./manifest.json",
   "./frogicon.png",
