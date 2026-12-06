@@ -1026,7 +1026,7 @@ function renderPondSection(start, end) {
   if (sum.hasData) {
     const canvas = h('canvas', { role: 'img', 'aria-label': 'Progress Pond trends for this period' });
     section.append(h('div', { class: 'chart-container' }, h('div', { class: 'zoom-stage' }, canvas)),
-      h('p', { class: 'muted small chart-hint', text: 'Pinch the graph or use 🔍 to zoom in and out. Drag to look around; double-tap to zoom.' }),
+      h('p', { class: 'muted small chart-hint', text: 'Pinch the graph or use 🔍 to zoom from 10% to 500%. Drag to look around; double-tap to zoom.' }),
       h('ul', { class: 'pond-summary' }, sum.lines.map(line => h('li', { text: line }))));
     // Draw once the canvas is in the page so it gets its real size.
     requestAnimationFrame(() => {
