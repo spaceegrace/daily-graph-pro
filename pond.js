@@ -1291,6 +1291,39 @@ function renderInsightPanel() {
 
     var TRACKER_LOGS = ["sugarLog", "moodLog", "carbLog", "waterLog", "insulinLog", "sleepLog", "stressLog", "energyLog", "exerciseLog", "symptomLog"];
 
+    // Checklist tasks completed between two days (from the Today tab's saved history),
+    // shaped like Progress Pond entries so they can go on the graph.
+    function completedTasksBetween(startKey, endKey) {
+        var hub = window.DailyChecklistHub;
+        var history = hub && hub.state && hub.state.history;
+        if (!history) return [];
+        var out = [];
+        Object.keys(history).forEach(function (day) {
+            if (day < startKey || day > endKey) return;
+            ((history[day] && history[day].tasks) || []).forEach(function (t) {
+                if (!t || !t.completed || !t.completedAt) return;
+                var at = new Date(t.completedAt);
+                if (isNaN(at.getTime())) return;
+                var time = String(at.getHours()).padStart(2, "0") + ":" + String(at.getMinutes()).padStart(2, "0");
+                out.push({ id: t.id, day: day, fullDate: day + " @ " + time, text: t.text, category: t.category || "Other" });
+            });
+        });
+        return out;
+    }
+
+    // One triangle colour per task category, in the order of your routines.
+    var TASK_COLORS = ["#f97316", "#ec4899", "#eab308", "#84cc16", "#a16207", "#64748b", "#be123c", "#0d9488"];
+    function taskCategoryColor(category) {
+        var hub = window.DailyChecklistHub;
+        var cats = (hub && hub.categories && hub.categories()) || [];
+        var i = cats.indexOf(category);
+        if (i === -1) {
+            i = 0;
+            for (var c = 0; c < category.length; c++) i = (i * 31 + category.charCodeAt(c)) >>> 0;
+        }
+        return TASK_COLORS[i % TASK_COLORS.length];
+    }
+
     function logsBetween(startKey, endKey) {
         var out = {};
         TRACKER_LOGS.concat(["history"]).forEach(function (name) {
@@ -1299,6 +1332,7 @@ function renderInsightPanel() {
                 return k && k >= startKey && k <= endKey;
             });
         });
+        out.taskLog = completedTasksBetween(startKey, endKey);
         return out;
     }
 
@@ -1615,7 +1649,7 @@ function renderInsightPanel() {
     function renderRangeChart(canvas, startKey, endKey) {
         if (!canvas || typeof Chart === "undefined") return null;
         var logs = logsBetween(startKey, endKey);
-        var hasData = TRACKER_LOGS.some(function (name) { return logs[name].length; });
+        var hasData = logs.taskLog.length || TRACKER_LOGS.some(function (name) { return logs[name].length; });
         if (!hasData) return null;
         applyChartTheme(isDarkMode());
         return new Chart(canvas.getContext("2d"), buildChartConfig(logs, startKey !== endKey));
@@ -1626,7 +1660,7 @@ function renderInsightPanel() {
         if (typeof Chart === "undefined") return null;
 
         var logs = logsBetween(startKey, endKey);
-        var hasData = TRACKER_LOGS.some(function (name) { return logs[name].length; });
+        var hasData = logs.taskLog.length || TRACKER_LOGS.some(function (name) { return logs[name].length; });
         if (!hasData) return null;
 
         var multiDay = startKey !== endKey;
@@ -1694,6 +1728,7 @@ function renderInsightPanel() {
         var sortedStress = sortFn(logs.stressLog);
         var sortedEnergy = sortFn(logs.energyLog);
         var sortedExercise = sortFn(logs.exerciseLog);
+        var sortedTasks = sortFn(logs.taskLog);
 
         var allEntries = []
             .concat(sortedSugar)
@@ -1705,6 +1740,7 @@ function renderInsightPanel() {
             .concat(sortedStress)
             .concat(sortedEnergy)
             .concat(sortedExercise)
+            .concat(sortedTasks)
             .sort(compareFn);
 
         var labels = [];
@@ -1763,7 +1799,7 @@ function renderInsightPanel() {
                     return { x: labelOf(w), y: w.val };
                 }),
                 backgroundColor: "#00d4ff",
-                pointStyle: "triangle",
+                pointStyle: "rectRot",
                 showLine: false,
                 pointRadius: 8,
                 yAxisID: "y"
@@ -1858,6 +1894,28 @@ function renderInsightPanel() {
             });
         }
 
+        // Completed checklist tasks: a triangle per task, one dataset (and colour) per category,
+        // drawn in a band along the top of the graph.
+        var taskCats = [];
+        sortedTasks.forEach(function (t) { if (taskCats.indexOf(t.category) === -1) taskCats.push(t.category); });
+        taskCats.forEach(function (cat, i) {
+            var color = taskCategoryColor(cat);
+            datasets.push({
+                label: "\u2705 " + cat,
+                isTask: true,
+                data: sortedTasks.filter(function (t) { return t.category === cat; }).map(function (t) {
+                    return { x: labelOf(t), y: 9.4 - (i % 4) * 0.35, text: t.text };
+                }),
+                borderColor: color,
+                backgroundColor: color,
+                pointStyle: "triangle",
+                showLine: false,
+                pointRadius: 9,
+                pointHoverRadius: 11,
+                yAxisID: "yTasks"
+            });
+        });
+
         // Only show the axes that have data (keeps the graph roomy, especially on phones).
         var usedAxes = { y: true };
         datasets.forEach(function (d) { usedAxes[d.yAxisID] = true; });
@@ -1919,6 +1977,11 @@ function renderInsightPanel() {
                             drawOnChartArea: false
                         }
                     },
+                    yTasks: {
+                        display: false,
+                        min: 0,
+                        max: 10
+                    },
                     yInsulin: {
                         position: "right",
                         display: !!usedAxes.yInsulin,
@@ -1963,6 +2026,7 @@ function renderInsightPanel() {
                     legend: {
                         display: true,
                         labels: {
+                            usePointStyle: true,
                             boxWidth: 10,
                             font: {
                                 size: 10
@@ -1970,12 +2034,21 @@ function renderInsightPanel() {
                         }
                     },
                     tooltip: {
-                        enabled: true
+                        enabled: true,
+                        callbacks: {
+                            label: function (ctx) {
+                                if (ctx.dataset.isTask) return "Done: " + ctx.raw.text + " (" + ctx.dataset.label.replace("\u2705 ", "") + ")";
+                                return ctx.dataset.label + ": " + ctx.formattedValue;
+                            }
+                        }
                     }
                 }
             }
         };
     }
+
+    // Ticking a task on the Today tab updates the graph's triangles.
+    document.addEventListener("hub:saved", function () { renderChart(); });
 
     // Used by app.js when the Progress Pond tab is opened (the graph needs its real size).
     window.ProgressPond = {
