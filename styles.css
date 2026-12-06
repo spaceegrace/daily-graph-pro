@@ -191,6 +191,15 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 .avg-chip { background: var(--card); border: 2px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: .85rem; font-weight: 700; }
 .droplets { font-size: 1.35rem; letter-spacing: .12em; }
 .droplets .empty-drop { filter: grayscale(1) opacity(.3); }
+.avg-chip.compare { border-style: dashed; border-color: var(--accent); color: var(--accent-text); }
+.avg-chip.compare.same { border-color: var(--leaf); color: var(--leaf); }
+.history-averages h3::before { content: "📊 " !important; }
+.history-averages > p { margin: 2px 0 8px; }
+.links-list { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.links-list li { display: flex; gap: 8px; align-items: baseline; font-size: .92rem; }
+.links-list .avg-emoji { font-size: 1.1rem; }
+.day-checklist { margin-top: 16px; }
+.day-checklist h3::before { content: "🌿 "; }
 
 /* Brain dump & evening review */
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
@@ -297,9 +306,6 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
   box-shadow: var(--shadow); overflow: hidden; white-space: nowrap;
 }
 
-/* Activity entries in History can be deleted */
-.timeline li { grid-template-columns: 70px 92px 1fr auto; align-items: center; }
-.timeline .btn.tiny { padding: 0 8px; }
 
 /* Footer note */
 .panel > p.muted { text-align: center; }

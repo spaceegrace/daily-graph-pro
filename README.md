@@ -36,8 +36,12 @@ Which sections are open is remembered.
 ### 🌸 History
 View your history by **Day**, **Week** (Mon–Sun) or **Month**, using the switch at the top of the tab. Prev/Next move by recorded day, week or month, and the date picker jumps anywhere.
 
-* **Day:** that day's checklist and activity (each activity entry has a × to delete it), the Progress Pond graph and summary, hops completed, and Brain Dump notes
+* **Day:** that day's checklist summary, the Progress Pond graph and summary, hops completed, and Brain Dump notes
 * **Week / Month:** days tracked, tasks done, average completion and perfect days; a day-by-day list (tap a day to open it); completion by category; most consistent and most-missed tasks; the Progress Pond graph and summary for the whole period; hops completed; and Brain Dump notes
+
+**📊 Averages (Day, Week and Month):** collapsible emoji sections like Today's Pond Averages, each compared with the previous day, week or month (↑/↓):
+✅ tasks (completion, tasks per day, perfect days, best day) · 🩸 glucose · 😊 mood, stress and energy · 🌿 hops · 💧 hydration (glasses per day, days reaching 8) · 😴 sleep · 🏃 movement · 🥣 carbs & insulin per day · 🩺 symptoms.
+Week and Month views add **🔗 Mood vs. tasks**: your average task completion on days grouped by sleep, stress, mood, energy, glucose, water and movement, with a tip about what helps most.
 
 **Summary PDF:** downloads a report for the day, week or month you're viewing. Choose what goes in it (your choices are remembered):
 

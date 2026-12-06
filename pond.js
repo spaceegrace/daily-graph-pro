@@ -1303,30 +1303,61 @@ function renderInsightPanel() {
 
     function round1(n) { return Math.round(n * 10) / 10; }
 
-    // Averages for one day, for the Today tab's "Pond Averages" sections.
-    function dayAverages(dayKey) {
-        var logs = logsBetween(dayKey, dayKey);
-        var out = { dayKey: dayKey };
+    function glucoseStats(sugarLog) {
+        var sugars = sugarLog.map(function (s) { return Number(s.val); }).filter(function (v) { return v > 0; });
+        if (!sugars.length) return null;
+        var stats = calculateDailyStats(sugarLog.filter(function (s) { return Number(s.val) > 0; }));
+        return {
+            avg: stats.avg, high: stats.max, low: stats.min, stability: stats.stability, count: sugars.length,
+            inRange: Math.round(sugars.filter(function (v) { return v >= 70 && v <= 180; }).length / sugars.length * 100)
+        };
+    }
 
-        var sugars = logs.sugarLog.map(function (s) { return Number(s.val); }).filter(function (v) { return v > 0; });
-        if (sugars.length) {
-            var stats = calculateDailyStats(logs.sugarLog);
-            out.glucose = {
-                avg: stats.avg, high: stats.max, low: stats.min, stability: stats.stability, count: sugars.length,
-                inRange: Math.round(sugars.filter(function (v) { return v >= 70 && v <= 180; }).length / sugars.length * 100)
-            };
+    function groupByDay(list) {
+        var days = {};
+        list.forEach(function (e) {
+            var k = entryDayKey(e);
+            if (!k) return;
+            (days[k] = days[k] || []).push(e);
+        });
+        return days;
+    }
+
+    // Glasses of water per day (the highest droplet tapped that day).
+    function waterByDay(waterLog, includeTodayCount) {
+        var days = {};
+        waterLog.forEach(function (w) {
+            var k = entryDayKey(w);
+            if (k) days[k] = Math.max(days[k] || 0, Number(w.val) || 0);
+        });
+        var today = todayKey();
+        if (includeTodayCount && (Number(pondData.waterCount) || 0) > 0 && today in days) {
+            days[today] = Math.max(days[today], Number(pondData.waterCount) || 0);
         }
+        return days;
+    }
+
+    // Averages for a date range (one day for Today, or a week/month in History).
+    // Per-day figures divide by the number of days that had that kind of entry.
+    function periodAverages(startKey, endKey) {
+        var logs = logsBetween(startKey, endKey);
+        var single = startKey === endKey;
+        var today = todayKey();
+        var out = { start: startKey, end: endKey, single: single };
+
+        out.glucose = glucoseStats(logs.sugarLog);
 
         if (logs.moodLog.length) {
             var moodAvg = average(logs.moodLog, function (m) { return moodScores[m.val]; });
             var mostly = nearestLabel(moodScores, moodAvg);
             out.mood = {
-                avg: round1(moodAvg), label: mostly, emoji: moodEmojis[mostly],
-                logged: sortByLoggedTime(logs.moodLog).map(function (m) { return { emoji: m.icon || moodEmojis[m.val] || "", name: m.val, time: getTime(m.fullDate) }; })
+                avg: round1(moodAvg), label: mostly, emoji: moodEmojis[mostly], count: logs.moodLog.length,
+                counts: countBy(logs.moodLog, function (m) { return (moodEmojis[m.val] || "") + " " + m.val; }),
+                logged: sortByLoggedTime(logs.moodLog).map(function (m) { return { emoji: m.icon || moodEmojis[m.val] || "", name: m.val, time: getTime(m.fullDate), day: entryDayKey(m) }; })
             };
         }
         if (logs.stressLog.length) {
-            var stressAvg = average(logs.stressLog, function (s) { return s.score || stressScores[s.val]; });
+            var stressAvg = average(logs.stressLog, function (x) { return x.score || stressScores[x.val]; });
             out.stress = { avg: round1(stressAvg), label: nearestLabel(stressScores, stressAvg), count: logs.stressLog.length };
         }
         if (logs.energyLog.length) {
@@ -1334,40 +1365,86 @@ function renderInsightPanel() {
             out.energy = { avg: round1(energyAvg), label: nearestLabel(energyScores, energyAvg), count: logs.energyLog.length };
         }
 
-        var today = dayKey === todayKey();
+        var hopDays = Object.keys(groupByDay(logs.history)).length;
         out.hops = {
             done: logs.history.map(function (h) {
                 var m = /^\[(High|Medium|Low)\]\s*/.exec(h.text || "");
-                return { text: m ? h.text.slice(m[0].length) : h.text, priority: m ? m[1] : "", time: getTime(h.fullDate) };
-            }),
-            open: today ? (pondData.daily || []).map(function (g) { return { text: g.text, priority: g.priority }; }) : []
+                return { text: m ? h.text.slice(m[0].length) : h.text, priority: m ? m[1] : "", time: getTime(h.fullDate), day: entryDayKey(h) };
+            }).sort(function (x, y) { return (x.day + x.time) < (y.day + y.time) ? -1 : 1; }),
+            open: today >= startKey && today <= endKey
+                ? (pondData.daily || []).map(function (g) { return { text: g.text, priority: g.priority }; })
+                : [],
+            days: hopDays
         };
 
-        var glasses = logs.waterLog.reduce(function (m, w) { return Math.max(m, Number(w.val) || 0); }, 0);
-        if (today) glasses = Math.max(glasses, Number(pondData.waterCount) || 0);
-        out.water = { glasses: glasses, goal: 8 };
+        var water = waterByDay(logs.waterLog, true);
+        if (single && startKey === today) water[today] = Math.max(water[today] || 0, Number(pondData.waterCount) || 0);
+        var waterDays = Object.keys(water).filter(function (k) { return water[k] > 0; });
+        var totalGlasses = waterDays.reduce(function (t, k) { return t + water[k]; }, 0);
+        out.water = {
+            goal: 8,
+            glasses: single ? (water[startKey] || 0) : totalGlasses,
+            perDay: waterDays.length ? round1(totalGlasses / waterDays.length) : 0,
+            days: waterDays.length,
+            goalDays: waterDays.filter(function (k) { return water[k] >= 8; }).length
+        };
 
         if (logs.sleepLog.length) {
             var last = sortByLoggedTime(logs.sleepLog).slice(-1)[0];
             out.sleep = {
-                avg: round1(average(logs.sleepLog, function (s) { return s.sleepHours || s.val; })),
-                quality: last.sleepQuality, count: logs.sleepLog.length
+                avg: round1(average(logs.sleepLog, function (x) { return x.sleepHours || x.val; })),
+                quality: last.sleepQuality,
+                qualities: countBy(logs.sleepLog, function (x) { return x.sleepQuality; }),
+                count: logs.sleepLog.length
             };
         }
         if (logs.exerciseLog.length) {
+            var exDays = Object.keys(groupByDay(logs.exerciseLog)).length;
+            var minutes = sum(logs.exerciseLog, function (e) { return e.duration; });
             out.exercise = {
-                minutes: sum(logs.exerciseLog, function (e) { return e.duration; }),
+                minutes: minutes, days: exDays, perDay: Math.round(minutes / exDays),
                 types: countBy(logs.exerciseLog, function (e) { return e.exerciseType; })
             };
         }
         if (logs.carbLog.length || logs.insulinLog.length) {
+            var carbDays = Object.keys(groupByDay(logs.carbLog)).length;
+            var insulinDays = Object.keys(groupByDay(logs.insulinLog)).length;
+            var carbs = sum(logs.carbLog, function (c) { return c.val; });
+            var insulin = round1(sum(logs.insulinLog, function (i) { return i.val; }));
             out.food = {
-                carbs: sum(logs.carbLog, function (c) { return c.val; }), carbEntries: logs.carbLog.length,
-                insulin: round1(sum(logs.insulinLog, function (i) { return i.val; })), doses: logs.insulinLog.length
+                carbs: carbs, carbEntries: logs.carbLog.length, carbsPerDay: carbDays ? Math.round(carbs / carbDays) : 0,
+                insulin: insulin, doses: logs.insulinLog.length, insulinPerDay: insulinDays ? round1(insulin / insulinDays) : 0
             };
         }
-        if (logs.symptomLog.length) out.symptoms = countBy(logs.symptomLog, function (s) { return s.symptom; });
+        if (logs.symptomLog.length) out.symptoms = countBy(logs.symptomLog, function (x) { return x.symptom; });
         return out;
+    }
+
+    function dayAverages(dayKey) {
+        return periodAverages(dayKey, dayKey);
+    }
+
+    // One row per day with Progress Pond data, for "Mood vs. tasks" comparisons.
+    function dailyMetrics(startKey, endKey) {
+        var logs = logsBetween(startKey, endKey);
+        var days = {};
+        function day(k) { return (days[k] = days[k] || {}); }
+
+        var sleep = groupByDay(logs.sleepLog);
+        Object.keys(sleep).forEach(function (k) { day(k).sleep = average(sleep[k], function (x) { return x.sleepHours || x.val; }); });
+        var stress = groupByDay(logs.stressLog);
+        Object.keys(stress).forEach(function (k) { day(k).stress = average(stress[k], function (x) { return x.score || stressScores[x.val]; }); });
+        var mood = groupByDay(logs.moodLog);
+        Object.keys(mood).forEach(function (k) { day(k).mood = average(mood[k], function (x) { return moodScores[x.val]; }); });
+        var energy = groupByDay(logs.energyLog);
+        Object.keys(energy).forEach(function (k) { day(k).energy = average(energy[k], function (x) { return x.score || energyScores[x.val]; }); });
+        var sugar = groupByDay(logs.sugarLog);
+        Object.keys(sugar).forEach(function (k) { var g = glucoseStats(sugar[k]); if (g) day(k).inRange = g.inRange; });
+        var water = waterByDay(logs.waterLog, true);
+        Object.keys(water).forEach(function (k) { day(k).water = water[k]; });
+        var ex = groupByDay(logs.exerciseLog);
+        Object.keys(ex).forEach(function (k) { day(k).exercise = sum(ex[k], function (e) { return e.duration; }); });
+        return days;
     }
 
     // Draws the trend graph for a date range into a visible canvas (History tab).
@@ -1708,6 +1785,8 @@ function renderInsightPanel() {
         pdfReport: pdfReport,
         rangeSummary: rangeSummary,
         dayAverages: dayAverages,
+        periodAverages: periodAverages,
+        dailyMetrics: dailyMetrics,
         hopsBetween: hopsBetween,
         renderRangeChart: renderRangeChart,
         daysWithData: daysWithData,
