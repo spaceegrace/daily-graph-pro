@@ -2,7 +2,7 @@
    Extras (loaded after app.js, before pond.js)
    - Settings tab: goals & units, your routines, gentle reminders,
      backup & restore
-   - Streaks & frog badges (Today tab)
+   - Streaks (Today tab)
    - Doctor-visit PDF (History tab)
    Uses app.js globals: state, saveData, renderAll, h, $, dateKey,
    addDays, formatShortDate, pdfText, getGoals, fmtGlucose ...
@@ -351,22 +351,8 @@ function renderSettings() {
 }
 
 /* =========================================================
-   Streaks & frog badges
+   Streaks
    ========================================================= */
-
-const BADGES = [
-  { id: 'first-task', emoji: '🌱', name: 'First Sprout', desc: 'Check off your first task' },
-  { id: 'first-hop', emoji: '🐸', name: 'First Hop', desc: 'Complete a Progress Pond hop' },
-  { id: 'perfect-day', emoji: '🌟', name: 'Perfect Day', desc: 'Finish every task on a day (3 or more)' },
-  { id: 'streak-3', emoji: '🔥', name: 'Hop Streak', desc: '3 days in a row with 80%+ of tasks done' },
-  { id: 'streak-7', emoji: '👑', name: 'Frog Royalty', desc: '7 days in a row with 80%+ of tasks done' },
-  { id: 'hydration', emoji: '💧', name: 'Hydration Hero', desc: 'Reach your water goal on 5 days' },
-  { id: 'rested', emoji: '🌙', name: 'Well-rested Week', desc: 'Reach your sleep goal 7 nights in a row' },
-  { id: 'mover', emoji: '🏃', name: 'Leap Year', desc: 'Reach your movement goal on 5 days' },
-  { id: 'in-range', emoji: '🎯', name: 'In-range Ranger', desc: 'A day with 3+ glucose readings, all in range' },
-  { id: 'brain', emoji: '🍃', name: 'Brain Dumper', desc: 'Save 5 Brain Dump notes' },
-  { id: 'regular', emoji: '🪷', name: 'Pond Regular', desc: 'Log in Progress Pond on 7 different days' }
-];
 
 // Current and best run of consecutive days that pass a test. Today counts once met,
 // and an unmet today doesn't break the streak (there's still time).
@@ -404,7 +390,6 @@ function computeStreaks() {
   const moveOk = k => (m(k).exercise || 0) >= g.movement;
 
   return {
-    days, metrics, checklistOk, waterOk, sleepOk, moveOk, pondDaysList,
     streaks: [
       { id: 'tasks', emoji: '✅', label: 'Checklist 80%+', ...streakOf(days, checklistOk) },
       { id: 'water', emoji: '💧', label: `${g.water}+ glasses`, ...streakOf(days, waterOk) },
@@ -414,50 +399,13 @@ function computeStreaks() {
   };
 }
 
-function earnedBadges(c) {
-  const pond = window.ProgressPond;
-  const pondData = pond ? pond.data : null;
-  const earned = new Set();
-  const allTasks = Object.values(state.history).flatMap(d => (d && d.tasks) || []).concat(state.tasks);
-  if (allTasks.some(t => t.completed)) earned.add('first-task');
-  if (pondData && (pondData.history || []).length) earned.add('first-hop');
-  if (c.days.some(k => { if (!hasDayRecord(k)) return false; const s = dayStats(state.history[k]); return s.total >= 3 && s.completed === s.total; })) earned.add('perfect-day');
-  const tasksStreak = c.streaks.find(s => s.id === 'tasks');
-  if (tasksStreak.best >= 3) earned.add('streak-3');
-  if (tasksStreak.best >= 7) earned.add('streak-7');
-  if (c.days.filter(c.waterOk).length >= 5) earned.add('hydration');
-  if (c.streaks.find(s => s.id === 'sleep').best >= 7) earned.add('rested');
-  if (c.days.filter(c.moveOk).length >= 5) earned.add('mover');
-  if (pondData && pond.logsBetween) {
-    const sugar = pond.logsBetween(c.days[0], c.days[c.days.length - 1]).sugarLog;
-    const g = getGoals();
-    const byDay = {};
-    sugar.forEach(s => { const k = pond.entryDayKey(s); (byDay[k] = byDay[k] || []).push(Number(s.val)); });
-    if (Object.values(byDay).some(v => v.length >= 3 && v.every(x => x >= g.glucoseLow && x <= g.glucoseHigh))) earned.add('in-range');
-  }
-  if (state.brainNotes.length >= 5) earned.add('brain');
-  if (c.pondDaysList.length >= 7) earned.add('regular');
-  return earned;
-}
-
-let badgesReady = false;
-
 function renderStreaks() {
   const box = $('#streaksBox');
   if (!box) return;
   const c = computeStreaks();
-  const earnedNow = earnedBadges(c);
 
-  // Remember when each badge was first earned (badges are kept once earned).
-  const stored = Object.assign({}, state.settings.badges || {});
-  const fresh = [];
-  earnedNow.forEach(id => { if (!stored[id]) { stored[id] = dateKey(); fresh.push(id); } });
-  if (fresh.length) {
-    state.settings.badges = stored;
-    saveData();
-    // Celebrate only badges earned while using the app (not the first look at old data).
-    if (badgesReady) fresh.forEach(id => { const b = BADGES.find(x => x.id === id); toast(`New frog badge: ${b.emoji} ${b.name}!`); });
-  }
+  // Badges were removed; tidy away what older versions saved.
+  if (state.settings.badges) { delete state.settings.badges; saveData(); }
 
   box.innerHTML = '';
   box.append(h('div', { class: 'streak-row' }, c.streaks.map(s => h('div', { class: `streak${s.current ? ' lit' : ''}`, title: `Best: ${plural(s.best, 'day')}` },
@@ -465,16 +413,6 @@ function renderStreaks() {
     h('strong', { text: plural(s.current, 'day') }),
     h('span', { class: 'muted small', text: s.label }),
     h('span', { class: 'muted tiny-text', text: `best ${s.best}` })))));
-
-  const count = BADGES.filter(b => stored[b.id]).length;
-  $('#badgeCount').textContent = `${count} of ${BADGES.length} badges`;
-  box.append(h('div', { class: 'badge-grid' }, BADGES.map(b => {
-    const when = stored[b.id];
-    return h('div', { class: `badge${when ? ' earned' : ''}`, title: when ? `${b.desc} · earned ${formatShortDate(when)}` : b.desc },
-      h('span', { class: 'badge-emoji', 'aria-hidden': 'true', text: when ? b.emoji : '🔒' }),
-      h('strong', { text: b.name }),
-      h('span', { class: 'muted tiny-text', text: when ? `Earned ${formatShortDate(when)}` : b.desc }));
-  })));
 }
 
 /* =========================================================
@@ -657,10 +595,6 @@ function generateDoctorPdf(period, range, a, logs) {
 }
 
 /* ---------- Start ---------- */
-
-// Badges found in data that was already there when the app opened are saved quietly;
-// only ones earned after that get a celebration.
-document.addEventListener('pond:changed', () => setTimeout(() => { badgesReady = true; }), { once: true });
 
 function initExtras() {
   initGoals();

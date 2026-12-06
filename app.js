@@ -391,10 +391,6 @@ function renderToday() {
     const active = tasks.filter(t => !t.completed);
     const done = tasks.filter(t => t.completed);
 
-    const input = h('input', { class: 'input grow', type: 'text', placeholder: `Add to ${category}`, 'aria-label': `Add task in ${category}` });
-    const add = () => { if (input.value.trim()) addTask(category, input.value); };
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
-
     let body;
     if (!active.length) body = h('p', { class: 'muted small', text: 'All done here.' });
     else body = h('ul', { class: 'task-list' }, active.map(t => renderTaskItem(t)));
@@ -408,8 +404,7 @@ function renderToday() {
         ? h('details', { class: 'completed-section' },
             h('summary', { text: `Completed (${done.length})` }),
             h('ul', { class: 'task-list' }, done.map(t => renderTaskItem(t))))
-        : null,
-      h('div', { class: 'add-task-row' }, input, h('button', { class: 'btn small', type: 'button', text: 'Add', onclick: add }))));
+        : null));
   });
 }
 
@@ -1509,11 +1504,17 @@ function initEvents() {
 
   // Evening Review actions
   $('#exportEveningBtn').addEventListener('click', onExportToday);
+  // "More" menu: the delete buttons are tucked away so they're harder to tap by accident.
+  const moreMenu = $('#eveningMore');
+  document.addEventListener('click', e => { if (moreMenu.open && !moreMenu.contains(e.target)) moreMenu.open = false; });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && moreMenu.open) { moreMenu.open = false; moreMenu.querySelector('summary').focus(); } });
   $('#resetDayBtn').addEventListener('click', () => {
+    moreMenu.open = false;
     const n = state.tasks.filter(t => t.completed).length;
     if (n && confirm(`Delete the ${n} task${n === 1 ? '' : 's'} completed today? They stay recorded in History.`)) deleteCompletedToday();
   });
   $('#clearAllBtn').addEventListener('click', () => {
+    moreMenu.open = false;
     if (state.tasks.length && confirm(`Delete all ${state.tasks.length} tasks? Past History is kept.`)) clearAllTasks();
   });
 

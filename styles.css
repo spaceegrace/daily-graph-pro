@@ -459,8 +459,8 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 /* ---------- Glucose by time of day ---------- */
 .avg-chips.time-of-day .avg-chip { background: var(--leaf-soft); }
 
-/* ---------- Streaks & frog badges ---------- */
-.streak-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+/* ---------- Streaks ---------- */
+.streak-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .streak {
   display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px;
   padding: 10px 6px; border-radius: 16px; background: var(--soft); border: 2px solid var(--border);
@@ -468,14 +468,6 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 .streak.lit { border-color: var(--accent); background: var(--accent-soft); }
 .streak-emoji { font-size: 1.5rem; }
 .tiny-text { font-size: .72rem; }
-.badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
-.badge {
-  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px;
-  padding: 10px 6px; border-radius: 16px; border: 2px dashed var(--border); opacity: .6;
-}
-.badge.earned { opacity: 1; border-style: solid; border-color: var(--leaf); background: var(--leaf-soft); }
-.badge-emoji { font-size: 1.6rem; }
-.badge strong { font-size: .85rem; }
 
 /* ---------- Settings ---------- */
 .settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
@@ -513,8 +505,6 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 
 @media (max-width: 700px) {
   .streak-row { grid-template-columns: repeat(2, 1fr); }
-  .badge-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .badge .tiny-text { display: none; }
   .tabs .tab:last-child:nth-child(odd) { grid-column: span 2; }
   .routine-head { flex-wrap: wrap; }
   .routine-head .input.grow { flex-basis: 100%; }
@@ -536,3 +526,14 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 @media (max-width: 700px) {
   .header-actions { flex-direction: column; align-items: flex-end; }
 }
+
+/* ---------- Evening Review "More" menu ---------- */
+.more-menu { position: relative; margin-left: auto; }
+.more-menu > summary { list-style: none; cursor: pointer; }
+.more-menu > summary::-webkit-details-marker { display: none; }
+.more-menu-list {
+  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 20;
+  display: flex; flex-direction: column; gap: 6px; padding: 8px; min-width: 230px;
+  background: var(--card); border: 2px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
+}
+.more-menu-list .btn { width: 100%; text-align: left; }
