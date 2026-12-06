@@ -1,5 +1,5 @@
 // Network-first so updates show up right away; cached copy is the offline fallback.
-// Only deletes this app's own old caches, so Meal Pond's (meals/) cache survives.
+// Only deletes this app's own old caches, so other apps on the same site (like Meal Pond) keep theirs.
 const CACHE_PREFIX = "daily-graph-pro-";
 const CACHE_NAME = CACHE_PREFIX + "v23";
 
