@@ -1552,5 +1552,5 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 
 window.DailyChecklistHub = {
   get state() { return state; },
-  addTask, editTask, deleteTask, toggleTaskCompletion, buildSummary, renderAll
+  addTask, editTask, deleteTask, toggleTaskCompletion, buildSummary, renderAll, categories
 };
