@@ -1274,7 +1274,7 @@ function renderInsightPanel() {
        The page itself can't be zoomed (see index.html / styles.css), but each graph can,
        like a magnifying glass over the whole graph: lines, axes, labels and legend.
        Pinch in or out, or use the 🔍 buttons; drag to look around when zoomed in;
-       zoom out below 100% (down to 10%) to see the graph smaller, centred in its box;
+       zoom out below 100% (down to 10%) to see everything smaller, still filling the box;
        double-tap zooms in there, or back to 100% if zoomed. On a computer, Ctrl +
        scroll or a trackpad pinch zooms and dragging moves. When not zoomed, one finger
        scrolls the page as usual. The canvas sits in a .zoom-stage that gets a CSS
@@ -1317,15 +1317,19 @@ function renderInsightPanel() {
             var d = size();
             z.s = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z.s));
             if (z.s < 1) {
-                // Zoomed out: the smaller graph sits in the middle of the box.
-                z.x = (d.w - d.w * z.s) / 2;
-                z.y = (d.h - d.h * z.s) / 2;
+                // Zoomed out: the graph is drawn on a bigger sheet (box size / zoom) and shrunk
+                // to fit, so it still fills the whole box: everything in it gets proportionally
+                // smaller, with more room around it, instead of becoming a small square.
+                z.x = 0;
+                z.y = 0;
             } else {
                 // Zoomed in: keep the graph covering the box, no empty space at the edges.
                 z.x = Math.min(0, Math.max(d.w - d.w * z.s, z.x));
                 z.y = Math.min(0, Math.max(d.h - d.h * z.s, z.y));
             }
             var normal = Math.abs(z.s - 1) < 0.001;
+            stage.style.width = z.s < 1 ? d.w / z.s + "px" : "";
+            stage.style.height = z.s < 1 ? d.h / z.s + "px" : "";
             stage.style.transform = normal ? "" : "translate(" + z.x + "px," + z.y + "px) scale(" + z.s + ")";
             holder.classList.toggle("zoomed", z.s > 1.001);
             holder.classList.toggle("zoomed-out", z.s < 0.999);
@@ -1334,20 +1338,23 @@ function renderInsightPanel() {
             outBtn.disabled = z.s <= ZOOM_MIN + 0.001;
             inBtn.disabled = z.s >= ZOOM_MAX - 0.001;
             clearTimeout(sharpenTimer);
-            sharpenTimer = setTimeout(sharpen, 150);
+            // Zoomed out, redraw straight away so the bigger sheet is filled at once.
+            if (z.s < 1 || normal) sharpen(); else sharpenTimer = setTimeout(sharpen, 150);
         }
         // Redraw at a resolution that matches the zoom (capped so phones don't run out of memory).
         function sharpen() {
             var c = Chart.getChart(canvas);
             if (!c) return;
             var d = size();
+            var out = z.s < 1;
+            var w = out ? d.w / z.s : d.w, h = out ? d.h / z.s : d.h; // size of the sheet drawn on
             var want = (window.devicePixelRatio || 1) * z.s;
-            var cap = Math.sqrt(8e6 / Math.max(1, d.w * d.h)); // at most ~8 million pixels
-            var ratio = Math.max(1, Math.min(want, cap)); // never below 1, so small zooms stay crisp
-            if (Math.abs((c.options.devicePixelRatio || 0) - ratio) < 0.05) return;
+            var cap = Math.sqrt(8e6 / Math.max(1, w * h)); // at most ~8 million pixels
+            var ratio = Math.max(out ? 0.1 : 1, Math.min(want, cap));
+            if (Math.abs((c.options.devicePixelRatio || 0) - ratio) < 0.01 && Math.abs(c.width - w) < 1 && Math.abs(c.height - h) < 1) return;
             c.options.devicePixelRatio = ratio;
-            // Pass the real size: measuring the zoomed (transformed) canvas would give a bigger one.
-            c.resize(d.w, d.h);
+            // Pass the size: measuring the zoomed (transformed) canvas would give the wrong one.
+            c.resize(w, h);
         }
         // Zoom to scale s, keeping the point (px, py) in the box where it is.
         function zoomTo(s, px, py) {
