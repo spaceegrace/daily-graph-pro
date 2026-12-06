@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="styles.css?v=17">
+  <link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
   <div class="app">
@@ -36,11 +36,11 @@
     </header>
 
     <nav class="tabs" role="tablist" aria-label="Views">
-      <button class="tab" role="tab" id="tab-today" aria-controls="panel-today" aria-selected="true" data-tab="today">Today</button>
-      <button class="tab" role="tab" id="tab-pond" aria-controls="panel-pond" aria-selected="false" data-tab="pond" tabindex="-1">Progress Pond</button>
-      <button class="tab" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" data-tab="history" tabindex="-1">History</button>
-      <button class="tab" role="tab" id="tab-brain" aria-controls="panel-brain" aria-selected="false" data-tab="brain" tabindex="-1">Brain Dump</button>
-      <button class="tab" role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" data-tab="settings" tabindex="-1">Settings</button>
+      <button class="tab" role="tab" id="tab-today" aria-controls="panel-today" aria-selected="true" data-tab="today" data-icon="🌱">Today</button>
+      <button class="tab" role="tab" id="tab-pond" aria-controls="panel-pond" aria-selected="false" data-tab="pond" data-icon="🪷" tabindex="-1">Progress Pond</button>
+      <button class="tab" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" data-tab="history" data-icon="🌸" tabindex="-1">History</button>
+      <button class="tab" role="tab" id="tab-brain" aria-controls="panel-brain" aria-selected="false" data-tab="brain" data-icon="🍃" tabindex="-1">Brain Dump</button>
+      <button class="tab" role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" data-tab="settings" data-icon="⚙️" tabindex="-1">Settings</button>
     </nav>
 
     <!-- ===== Today ===== -->
@@ -482,11 +482,11 @@
   <script src="vendor/chart.umd.min.js"></script>
   <script src="vendor/exceljs.min.js"></script>
   <script src="vendor/FileSaver.min.js"></script>
-  <script src="app.js?v=17"></script>
-  <script src="extras.js?v=17"></script>
-  <script src="cloud-config.js?v=17"></script>
-  <script src="cloud.js?v=17"></script>
-  <script src="pond.js?v=17"></script>
+  <script src="app.js?v=18"></script>
+  <script src="extras.js?v=18"></script>
+  <script src="cloud-config.js?v=18"></script>
+  <script src="cloud.js?v=18"></script>
+  <script src="pond.js?v=18"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('service-worker.js').catch(() => {});

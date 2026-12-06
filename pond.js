@@ -1776,11 +1776,16 @@ function renderInsightPanel() {
                 data: sortedInsulin.map(function (i) {
                     return { x: labelOf(i), y: i.val };
                 }),
+                // Star points are drawn as outlines, so they need a border colour to be visible.
+                borderColor: "#8b5cf6",
                 backgroundColor: "#8b5cf6",
+                borderWidth: 3,
                 pointStyle: "star",
                 showLine: false,
-                pointRadius: 10,
-                yAxisID: "y"
+                pointRadius: 11,
+                pointHoverRadius: 13,
+                pointBorderWidth: 3,
+                yAxisID: "yInsulin"
             });
         }
 
@@ -1857,6 +1862,11 @@ function renderInsightPanel() {
         var usedAxes = { y: true };
         datasets.forEach(function (d) { usedAxes[d.yAxisID] = true; });
 
+        // Insulin gets its own scale: a few units would vanish on the 0-350 "Stats" axis.
+        var maxInsulin = 0;
+        sortedInsulin.forEach(function (i) { maxInsulin = Math.max(maxInsulin, Number(i.val) || 0); });
+        var insulinMax = Math.max(10, Math.ceil(maxInsulin * 1.25 / 5) * 5);
+
         return {
             type: "line",
             data: {
@@ -1904,6 +1914,19 @@ function renderInsightPanel() {
                         title: {
                             display: true,
                             text: "Mood / Stress / Energy / Sleep Quality"
+                        },
+                        grid: {
+                            drawOnChartArea: false
+                        }
+                    },
+                    yInsulin: {
+                        position: "right",
+                        display: !!usedAxes.yInsulin,
+                        min: 0,
+                        max: insulinMax,
+                        title: {
+                            display: true,
+                            text: "Insulin (units)"
                         },
                         grid: {
                             drawOnChartArea: false
