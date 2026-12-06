@@ -3,7 +3,7 @@
    - Today: recurring daily checklist (resets at midnight)
    - Progress Pond: health + wellness tracker with a trend graph
      (see pond.js)
-   - History: every day's checklist + activity log is saved,
+   - History: every day's checklist is saved,
      viewable one day at a time, with optional PDF summaries
      (daily / weekly / monthly).
    ========================================================= */
@@ -11,7 +11,7 @@
 const STORAGE_KEY = 'dailyChecklistData';
 const DATA_VERSION = 2;
 
-const CATEGORIES = [
+const DEFAULT_CATEGORIES = [
   'Morning Routine',
   'Top 3 Priorities',
   'Focus Blocks',
@@ -20,8 +20,8 @@ const CATEGORIES = [
   'Evening Review'
 ];
 
-// Ready-made tasks offered under each category (tap to add).
-const SUGGESTIONS = {
+// Ready-made tasks offered under each category (pick them from the top dropdown).
+const DEFAULT_SUGGESTIONS = {
   'Morning Routine': ['Make bed', 'Drink a glass of water', 'Take medication', 'Eat breakfast', 'Stretch for 5 minutes', 'Get dressed'],
   'Top 3 Priorities': ['Most important task of the day', 'Reply to important messages', 'Review calendar and deadlines', 'Finish one big task'],
   'Focus Blocks': ['25-minute focus session', '45-minute deep work block', 'Phone on Do Not Disturb', 'Take a 5-minute break'],
@@ -29,6 +29,32 @@ const SUGGESTIONS = {
   'Environment Reset': ['Tidy desk', 'Do the dishes', 'Take out the trash', 'Start a load of laundry', '10-minute tidy'],
   'Evening Review': ['Journal', "Plan tomorrow's top 3", 'Lay out clothes for tomorrow', 'Screens off before bed']
 };
+
+// Your own routines (Settings tab) replace the defaults: [{ name, suggestions: [] }].
+function routines() {
+  const custom = state && state.settings && state.settings.routines;
+  if (Array.isArray(custom) && custom.length) return custom;
+  return DEFAULT_CATEGORIES.map(name => ({ name, suggestions: DEFAULT_SUGGESTIONS[name].slice() }));
+}
+function categories() { return routines().map(r => r.name); }
+function suggestionsFor(category) {
+  const r = routines().find(x => x.name === category);
+  return r ? r.suggestions : [];
+}
+
+// Your goals and units (Settings tab). Glucose targets are stored in mg/dL.
+const DEFAULT_GOALS = { glucoseLow: 70, glucoseHigh: 180, unit: 'mg/dL', water: 8, movement: 30, sleep: 7 };
+function getGoals() {
+  return Object.assign({}, DEFAULT_GOALS, (state && state.settings && state.settings.goals) || {});
+}
+window.getGoals = getGoals;
+
+// Glucose in the chosen unit, e.g. "142 mg/dL" or "7.9 mmol/L".
+function fmtGlucose(mg, noUnit) {
+  const g = getGoals();
+  const v = g.unit === 'mmol/L' ? Math.round(mg / 18 * 10) / 10 : Math.round(mg);
+  return noUnit ? String(v) : `${v} ${g.unit}`;
+}
 
 /* ---------- Date helpers (always local time, never UTC) ---------- */
 
@@ -331,7 +357,7 @@ function h(tag, props = {}, ...children) {
 }
 
 function groupByCategory(tasks) {
-  const groups = new Map(CATEGORIES.map(c => [c, []]));
+  const groups = new Map(categories().map(c => [c, []]));
   tasks.forEach(t => {
     const c = t.category || 'Other';
     if (!groups.has(c)) groups.set(c, []);
@@ -386,116 +412,291 @@ function renderToday() {
   });
 }
 
-/* ---------- Today's Pond Averages (from Progress Pond) ---------- */
+/* ---------- Pond Averages (Today tab + History views) ---------- */
 
 const PRIORITY_EMOJI = { High: '🔥', Medium: '🌿', Low: '🌱' };
+const AVG_DEFAULT_OPEN = {
+  openAverages: ['glucose', 'mood', 'hops', 'water'],
+  openAveragesHistory: ['tasks', 'glucose', 'mood', 'hops', 'water', 'links']
+};
 
-// Collapsible section; which ones are open is remembered.
-function avgSection(id, emoji, title, value, body) {
-  const openList = state.settings.openAverages || ['glucose', 'mood', 'hops', 'water'];
-  const d = h('details', { class: 'avg-section', open: openList.includes(id) },
+// Collapsible section; which ones are open is remembered (separately for Today and History).
+function avgSection(settingsKey, id, emoji, title, value, body) {
+  const current = () => state.settings[settingsKey] || AVG_DEFAULT_OPEN[settingsKey] || [];
+  const d = h('details', { class: 'avg-section', open: current().includes(id) },
     h('summary', {},
       h('span', { class: 'avg-emoji', 'aria-hidden': 'true', text: emoji }),
       h('span', { class: 'avg-title', text: title }),
       h('span', { class: `avg-value${value ? '' : ' none'}`, text: value || 'Not logged yet 🌱' })),
     h('div', { class: 'avg-body' }, body));
   d.addEventListener('toggle', () => {
-    const set = new Set(state.settings.openAverages || ['glucose', 'mood', 'hops', 'water']);
+    const set = new Set(current());
     if (d.open) set.add(id); else set.delete(id);
-    state.settings.openAverages = [...set];
+    state.settings[settingsKey] = [...set];
     saveData();
   });
   return d;
 }
 
-function renderPondAverages() {
-  const box = $('#pondAverages');
-  if (!box) return;
-  box.innerHTML = '';
-  if (!window.ProgressPond || !window.ProgressPond.dayAverages) {
-    box.append(h('p', { class: 'muted small', text: 'Progress Pond is still loading...' }));
-    return;
-  }
-  const a = window.ProgressPond.dayAverages(dateKey());
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const chip = (text, title) => h('span', { class: 'avg-chip', text, title });
+
+// "↑ 12 mg/dL vs previous week" (neutral colours: up isn't always better).
+function compareChip(cur, prev, unit, noun, decimals = 0) {
+  if (cur == null || prev == null || !noun) return null;
+  const f = 10 ** decimals;
+  const diff = Math.round((cur - prev) * f) / f;
+  const vs = `vs previous ${noun}`;
+  if (diff === 0) return h('span', { class: 'avg-chip compare same', text: `＝ ${cur}${unit}, same as previous ${noun}` });
+  const arrow = diff > 0 ? '↑' : '↓';
+  // Percentages read best as "before → after" (e.g. "↑ 33% → 100% in range").
+  const text = unit.startsWith('%')
+    ? `${arrow} ${prev}% → ${cur}%${unit.slice(1)} ${vs}`
+    : `${arrow} ${Math.abs(diff)}${unit} ${vs}`;
+  return h('span', { class: `avg-chip compare ${diff > 0 ? 'up' : 'down'}`, text, title: `Previous ${noun}: ${prev}${unit}` });
+}
+
+/*
+ * Builds the averages sections.
+ * a: ProgressPond.periodAverages(); opts: {
+ *   settingsKey, noun ('day' | 'week' | 'month'; null on Today), phrase ('today', 'this week', ...),
+ *   prev (averages for the previous period), tasks ({ cur, prev }), links (Mood vs. tasks rows) }
+ */
+function buildAverageSections(a, opts) {
+  const { settingsKey, noun, phrase, prev } = opts;
+  const multi = !a.single;
   const tip = (text) => h('p', { class: 'muted small', text });
   const note = (text) => h('p', { class: 'avg-note', text });
+  const sec = (...args) => avgSection(settingsKey, ...args);
+  const out = [];
+
+  // ✅ Tasks (History only)
+  if (opts.tasks) {
+    const t = opts.tasks.cur, tp = opts.tasks.prev;
+    out.push(sec('tasks', '✅', 'Tasks', t && t.total ? `${t.percent}% done` : '',
+      t && t.total ? [
+        h('div', { class: 'avg-chips' },
+          chip(`✔️ ${t.completed}/${t.total} tasks`),
+          multi ? chip(`📅 ${plural(t.daysTracked, 'day')} tracked`) : null,
+          multi ? chip(`📈 ${t.perDay} done per day`) : null,
+          multi ? chip(`🌟 ${plural(t.perfect, 'perfect day')}`) : null,
+          multi && t.best ? chip(`🏆 Best: ${formatShortDate(t.best)}`) : null,
+          compareChip(t.percent, tp && tp.total ? tp.percent : null, '% done', noun)),
+        note(t.percent >= 80 ? `Hop hop hooray! A strong ${noun} 🎉🐸` : t.percent >= 50 ? 'Steady progress, little frog 🌿' : 'Every small hop counts. Be kind to yourself 💗')
+      ] : tip(`No checklist recorded ${phrase}.`)));
+  }
 
   // 🩸 Glucose
-  const g = a.glucose;
-  box.append(avgSection('glucose', '🩸', 'Average glucose', g ? `${g.avg} mg/dL` : '',
+  const g = a.glucose, gp = prev && prev.glucose;
+  const goals = getGoals();
+  const mmol = goals.unit === 'mmol/L';
+  const glucoseValue = v => mmol ? Math.round(v / 18 * 10) / 10 : v;
+  const pattern = g && window.ProgressPond && window.ProgressPond.timeOfDayPattern
+    ? window.ProgressPond.timeOfDayPattern(window.ProgressPond.logsBetween(a.start, a.end).sugarLog) : null;
+  out.push(sec('glucose', '🩸', 'Average glucose', g ? fmtGlucose(g.avg) : '',
     g ? [
       h('div', { class: 'avg-chips' },
-        h('span', { class: 'avg-chip', text: `⬆️ High ${g.high}` }),
-        h('span', { class: 'avg-chip', text: `⬇️ Low ${g.low}` }),
-        h('span', { class: 'avg-chip', text: `🎯 ${g.inRange}% in range` }),
-        h('span', { class: 'avg-chip', text: `🌊 Stability ${g.stability}%` }),
-        h('span', { class: 'avg-chip', text: `🧪 ${g.count} reading${g.count === 1 ? '' : 's'}` })),
-      note(g.inRange === 100 ? 'All readings in range today! Hoppy days 🐸✨'
+        chip(`⬆️ High ${fmtGlucose(g.high, true)}`), chip(`⬇️ Low ${fmtGlucose(g.low, true)}`),
+        chip(`🎯 ${g.inRange}% in range`, `Your range: ${fmtGlucose(goals.glucoseLow, true)}-${fmtGlucose(goals.glucoseHigh)}`),
+        chip(`🌊 Stability ${g.stability}%`),
+        chip(`🧪 ${plural(g.count, 'reading')}`),
+        compareChip(glucoseValue(g.avg), gp ? glucoseValue(gp.avg) : null, ' ' + goals.unit, noun, mmol ? 1 : 0),
+        compareChip(g.inRange, gp ? gp.inRange : null, '% in range', noun)),
+      g.byTime && g.byTime.length > 1
+        ? h('div', { class: 'avg-chips time-of-day', 'aria-label': 'Glucose by time of day' },
+            g.byTime.map(b => chip(`${b.emoji} ${b.label} ${fmtGlucose(b.avg, true)}${b.highs ? ` · ${b.highs}⬆️` : ''}${b.lows ? ` · ${b.lows}⬇️` : ''}`,
+              `${plural(b.count, 'reading')} in the ${b.label.toLowerCase()}`)))
+        : null,
+      pattern ? note(pattern) : null,
+      note(g.inRange === 100 ? `All readings in range ${phrase}! Hoppy days 🐸✨`
         : g.inRange >= 70 ? 'Mostly in range, nice and steady 🌿'
-        : 'A bumpy pond today. Be gentle with yourself 💗')
-    ] : tip('Log glucose in the Progress Pond tab to see your daily average 🩸')));
+        : `A bumpy pond ${phrase}. Be gentle with yourself 💗`)
+    ] : tip('Log glucose in the Progress Pond tab to see your average 🩸')));
 
   // 😊 Mood (+ stress & energy)
-  const m = a.mood;
+  const m = a.mood, mp = prev && prev.mood;
   const moodBody = [];
   if (m) {
-    moodBody.push(
-      h('p', {}, `Mostly feeling ${m.emoji} `, h('strong', { text: m.label }), ` (average ${m.avg}/10)`),
-      h('div', { class: 'avg-chips' }, m.logged.map(x => h('span', { class: 'avg-chip', title: x.name, text: `${x.emoji} ${x.time}` }))));
+    moodBody.push(h('p', {}, `Mostly feeling ${m.emoji} `, h('strong', { text: m.label }), ` (average ${m.avg}/10)`));
+    moodBody.push(h('div', { class: 'avg-chips' },
+      multi ? m.counts.split(', ').map(c => chip(c)) : m.logged.map(x => chip(`${x.emoji} ${x.time}`, x.name)),
+      compareChip(m.avg, mp ? mp.avg : null, '/10 mood', noun, 1)));
   } else moodBody.push(tip('Tap a mood frog in Progress Pond to track how you feel 🐸'));
-  if (a.stress) moodBody.push(h('p', { text: `🧠 Stress: mostly ${a.stress.label} (${a.stress.avg}/10)` }));
-  if (a.energy) moodBody.push(h('p', { text: `⚡ Energy: mostly ${a.energy.label} (${a.energy.avg}/10)` }));
-  box.append(avgSection('mood', m ? m.emoji : '😊', 'Average mood', m ? `${m.emoji} ${m.label}` : '', moodBody));
+  if (a.stress) moodBody.push(h('div', { class: 'avg-chips' }, chip(`🧠 Stress: mostly ${a.stress.label} (${a.stress.avg}/10)`),
+    compareChip(a.stress.avg, prev && prev.stress ? prev.stress.avg : null, '/10 stress', noun, 1)));
+  if (a.energy) moodBody.push(h('div', { class: 'avg-chips' }, chip(`⚡ Energy: mostly ${a.energy.label} (${a.energy.avg}/10)`),
+    compareChip(a.energy.avg, prev && prev.energy ? prev.energy.avg : null, '/10 energy', noun, 1)));
+  out.push(sec('mood', m ? m.emoji : '😊', 'Average mood', m ? `${m.emoji} ${m.label}` : '', moodBody));
 
   // 🌿 Hops
   const hp = a.hops;
-  const hopsValue = hp.open.length || hp.done.length ? `${hp.open.length} to go · ${hp.done.length} done` : '';
-  box.append(avgSection('hops', '🌿', 'Hops', hopsValue, [
+  const hopsValue = hp.open.length || hp.done.length
+    ? (hp.open.length ? `${hp.open.length} to go · ${hp.done.length} done` : `${hp.done.length} done`) : '';
+  const shownDone = hp.done.slice(-15);
+  out.push(sec('hops', '🌿', 'Hops', hopsValue, [
+    h('div', { class: 'avg-chips' },
+      multi && hp.done.length ? chip(`📈 ${Math.round(hp.done.length / Math.max(1, hp.days) * 10) / 10} per hopping day`) : null,
+      compareChip(hp.done.length, prev ? prev.hops.done.length : null, ' done', noun)),
     hp.open.length
       ? [h('p', { class: 'muted small', text: `Still to hop (${hp.open.length}):` }),
          h('ul', {}, hp.open.map(x => h('li', { text: `${PRIORITY_EMOJI[x.priority] || '🌿'} ${x.text}` })))]
       : (hp.done.length ? note('Every hop done! Ribbit ribbit 🎉🐸') : tip('Add hops in the Progress Pond tab 🌿')),
     hp.done.length
-      ? [h('p', { class: 'muted small', text: `Hopped today (${hp.done.length}):` }),
-         h('ul', {}, hp.done.map(x => h('li', { text: `🐸 ${x.text}${x.priority ? ' ' + PRIORITY_EMOJI[x.priority] : ''} · ${x.time}` })))]
+      ? [h('p', { class: 'muted small', text: `Hopped ${phrase} (${hp.done.length})${hp.done.length > shownDone.length ? `, latest ${shownDone.length}` : ''}:` }),
+         h('ul', {}, shownDone.map(x => h('li', { text: `🐸 ${x.text}${x.priority ? ' ' + PRIORITY_EMOJI[x.priority] : ''} · ${multi ? formatShortDate(x.day) + ' ' : ''}${x.time}` })))]
       : null
   ]));
 
   // 💧 Hydration
-  const w = a.water;
-  const drops = h('div', { class: 'droplets', 'aria-label': `${w.glasses} of ${w.goal} glasses` },
-    Array.from({ length: Math.max(w.goal, w.glasses) }, (_, i) =>
-      h('span', { class: i < w.glasses ? '' : 'empty-drop', text: '💧' })));
-  box.append(avgSection('water', '💧', 'Hydration', w.glasses ? `${w.glasses} / ${w.goal} glasses` : '', [
-    drops,
-    w.glasses >= w.goal ? note('Fully hydrated froggy! 🐸💦')
-      : w.glasses ? note(`${w.goal - w.glasses} more glass${w.goal - w.glasses === 1 ? '' : 'es'} to fill your pond 💧`)
-      : tip('Tap the droplets in Progress Pond as you drink 💧')
-  ]));
+  const w = a.water, wp = prev && prev.water;
+  const shown = multi ? Math.round(w.perDay) : w.glasses;
+  const drops = h('div', { class: 'droplets', 'aria-label': `${shown} of ${w.goal} glasses` },
+    Array.from({ length: Math.max(w.goal, shown) }, (_, i) => h('span', { class: i < shown ? '' : 'empty-drop', text: '💧' })));
+  out.push(sec('water', '💧', 'Hydration',
+    multi ? (w.days ? `${w.perDay} glasses/day` : '') : (w.glasses ? `${w.glasses} / ${w.goal} glasses` : ''),
+    multi
+      ? (w.days ? [drops,
+          h('div', { class: 'avg-chips' },
+            chip(`🎯 ${w.goal}+ glasses on ${w.goalDays} of ${plural(w.days, 'day')}`), chip(`🫗 ${w.glasses} glasses total`),
+            compareChip(w.perDay, wp && wp.days ? wp.perDay : null, ' glasses/day', noun, 1)),
+          note(w.perDay >= w.goal ? 'A well-filled pond! 🐸💦' : 'Keep sipping, little frog 💧')]
+        : tip('Tap the droplets in Progress Pond as you drink 💧'))
+      : [drops,
+          h('div', { class: 'avg-chips' }, compareChip(w.glasses, wp ? wp.glasses : null, ' glasses', noun)),
+          w.glasses >= w.goal ? note('Fully hydrated froggy! 🐸💦')
+            : w.glasses ? note(`${w.goal - w.glasses} more glass${w.goal - w.glasses === 1 ? '' : 'es'} to fill your pond 💧`)
+            : tip('Tap the droplets in Progress Pond as you drink 💧')]));
 
   // 😴 Sleep
   const sl = a.sleep;
-  box.append(avgSection('sleep', '😴', 'Sleep', sl ? `${sl.avg} hrs` : '',
-    sl ? [h('p', { text: `Sleep quality: ${sl.quality} ${({ Bad: '😵', Good: '😌', Great: '✨' })[sl.quality] || ''}` }),
-          note(sl.avg >= 7 ? 'Well-rested little frog 🌙' : 'A short night. Maybe a cozy early bedtime? 🛌')]
+  out.push(sec('sleep', '😴', multi ? 'Average sleep' : 'Sleep', sl ? `${sl.avg} hrs` : '',
+    sl ? [h('div', { class: 'avg-chips' },
+            multi ? chip(`🛏️ Quality: ${sl.qualities}`) : chip(`🛏️ Quality: ${sl.quality} ${({ Bad: '😵', Good: '😌', Great: '✨' })[sl.quality] || ''}`),
+            compareChip(sl.avg, prev && prev.sleep ? prev.sleep.avg : null, ' hrs', noun, 1)),
+          note(sl.avg >= goals.sleep ? 'Well-rested little frog 🌙' : 'Short nights. Maybe a cozy early bedtime? 🛌')]
        : tip('Log your sleep in Progress Pond 🌙')));
 
   // 🏃 Movement
-  const ex = a.exercise;
-  box.append(avgSection('exercise', '🏃', 'Movement', ex ? `${ex.minutes} min` : '',
-    ex ? [h('p', { text: `🏅 ${ex.types}` }), note(ex.minutes >= 30 ? 'Leaping along! 💙' : 'Every hop counts 🐸')]
+  const ex = a.exercise, exp = prev && prev.exercise;
+  out.push(sec('exercise', '🏃', 'Movement', ex ? (multi ? `${ex.minutes} min total` : `${ex.minutes} min`) : '',
+    ex ? [h('div', { class: 'avg-chips' },
+            chip(`🏅 ${ex.types}`),
+            multi ? chip(`📈 ${ex.perDay} min per active day`) : null,
+            multi ? chip(`📅 ${plural(ex.days, 'active day')}`) : null,
+            compareChip(ex.minutes, prev ? (exp ? exp.minutes : 0) : null, ' min', noun)),
+          note((multi ? ex.perDay : ex.minutes) >= goals.movement ? `Leaping along! ${goals.movement}+ minutes 💙` : 'Every hop counts 🐸')]
        : tip('Log a walk, yoga, gym or cardio in Progress Pond 🏃')));
 
   // 🥣 Carbs & insulin
-  const f = a.food;
-  box.append(avgSection('food', '🥣', 'Carbs & insulin', f ? `${f.carbs} g · ${f.insulin} u` : '',
+  const f = a.food, fp = prev && prev.food;
+  out.push(sec('food', '🥣', 'Carbs & insulin',
+    f ? (multi ? `${f.carbsPerDay} g · ${f.insulinPerDay} u per day` : `${f.carbs} g · ${f.insulin} u`) : '',
     f ? h('div', { class: 'avg-chips' },
-          h('span', { class: 'avg-chip', text: `🥣 ${f.carbs} g carbs (${f.carbEntries})` }),
-          h('span', { class: 'avg-chip', text: `💉 ${f.insulin} units (${f.doses} dose${f.doses === 1 ? '' : 's'})` }))
+          chip(`🥣 ${f.carbs} g carbs (${f.carbEntries})`),
+          chip(`💉 ${f.insulin} units (${plural(f.doses, 'dose')})`),
+          compareChip(multi ? f.carbsPerDay : f.carbs, fp ? (multi ? fp.carbsPerDay : fp.carbs) : null, multi ? ' g carbs/day' : ' g carbs', noun),
+          compareChip(multi ? f.insulinPerDay : f.insulin, fp ? (multi ? fp.insulinPerDay : fp.insulin) : null, multi ? ' u/day' : ' u', noun, 1))
       : tip('Log carbs and insulin in Progress Pond 🥣💉')));
 
   // 🩺 Symptoms (only when logged)
-  if (a.symptoms) box.append(avgSection('symptoms', '🩺', 'Symptoms', a.symptoms, tip('Rest up and take care 💗')));
+  if (a.symptoms) out.push(sec('symptoms', '🩺', 'Symptoms', a.symptoms, tip('Rest up and take care 💗')));
+
+  // 🔗 Mood vs. tasks (History week/month)
+  if (opts.links) {
+    const rows = opts.links;
+    const best = rows.filter(r => r.yes && r.no).sort((x, y) => (y.yes.pct - y.no.pct) - (x.yes.pct - x.no.pct))[0];
+    out.push(sec('links', '🔗', 'Mood vs. tasks', rows.length ? `${plural(rows.length, 'pattern')}` : '',
+      rows.length ? [
+        h('ul', { class: 'links-list' }, rows.map(r => h('li', {},
+          h('span', { class: 'avg-emoji', 'aria-hidden': 'true', text: r.emoji }),
+          h('span', {},
+            r.yes ? [h('strong', { text: `${r.yesLabel}: ${r.yes.pct}%` }), ` done (${plural(r.yes.days, 'day')})`] : null,
+            r.yes && r.no ? ' · ' : null,
+            r.no ? [h('strong', { text: `${r.noLabel}: ${r.no.pct}%` }), ` (${plural(r.no.days, 'day')})`] : null)))),
+        best && best.yes.pct - best.no.pct >= 10
+          ? note(`💡 You check off more ${best.when} (${best.no.pct}% → ${best.yes.pct}%) ${best.emoji}`)
+          : tip('Average task completion on days grouped by your Progress Pond logs.')
+      ] : tip('Log Progress Pond data on days you track tasks to see how they connect 🐸')));
+  }
+  return out;
+}
+
+// Today tab: today's averages.
+function renderPondAverages() {
+  const box = $('#pondAverages');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!window.ProgressPond || !window.ProgressPond.periodAverages) {
+    box.append(h('p', { class: 'muted small', text: 'Progress Pond is still loading...' }));
+    return;
+  }
+  const today = dateKey();
+  box.append(...buildAverageSections(window.ProgressPond.periodAverages(today, today),
+    { settingsKey: 'openAverages', noun: null, phrase: 'today' }));
+}
+
+// Checklist numbers for a History period (and the period before it, for comparisons).
+function taskTotals(period, key) {
+  if (period === 'daily') {
+    const day = state.history[key];
+    if (!hasDayRecord(key)) return { total: 0, completed: 0, percent: 0 };
+    return dayStats(day);
+  }
+  const s = buildSummary(period, key);
+  const t = s.totals;
+  return {
+    total: t.total, completed: t.completed, percent: t.percent, perfect: t.perfect, best: t.best,
+    daysTracked: t.daysTracked, perDay: t.daysTracked ? Math.round(t.completed / t.daysTracked * 10) / 10 : 0
+  };
+}
+
+// "Mood vs. tasks": average checklist completion on days grouped by Progress Pond data.
+function moodVsTasks(range) {
+  const metrics = window.ProgressPond.dailyMetrics(range.start, range.end);
+  const g = getGoals();
+  const groups = [
+    ['😴', `Slept ${g.sleep}+ hrs`, `Under ${g.sleep} hrs`, `after ${g.sleep}+ hours of sleep`, m => m.sleep == null ? null : m.sleep >= g.sleep],
+    ['🧠', 'Calm or mild stress', 'Higher stress', 'on calmer days', m => m.stress == null ? null : m.stress <= 3 ? true : m.stress >= 5 ? false : null],
+    ['😊', 'Good-mood days', 'Low-mood days', 'on good-mood days', m => m.mood == null ? null : m.mood >= 7 ? true : m.mood < 5 ? false : null],
+    ['⚡', 'Good energy', 'Low energy', 'on good-energy days', m => m.energy == null ? null : m.energy >= 7 ? true : m.energy <= 3 ? false : null],
+    ['🩸', 'Glucose mostly in range', 'More highs or lows', 'when your glucose is mostly in range', m => m.inRange == null ? null : m.inRange >= 70],
+    ['💧', `${g.water}+ glasses of water`, `Under ${g.water} glasses`, `when you drink ${g.water}+ glasses of water`, m => m.water == null ? null : m.water >= g.water],
+    ['🏃', `${g.movement}+ min of movement`, 'Less movement', `on days you move ${g.movement}+ minutes`, m => (m.exercise || 0) >= g.movement]
+  ];
+  return groups.map(([emoji, yesLabel, noLabel, when, test]) => {
+    const bucket = { true: [], false: [] };
+    Object.keys(metrics).forEach(k => {
+      if (!hasDayRecord(k)) return;
+      const s = dayStats(state.history[k]);
+      if (!s.total) return;
+      const r = test(metrics[k]);
+      if (r === true || r === false) bucket[r].push(s.percent);
+    });
+    const avg = list => list.length ? { pct: Math.round(list.reduce((x, y) => x + y, 0) / list.length), days: list.length } : null;
+    return { emoji, yesLabel, noLabel, when, yes: avg(bucket.true), no: avg(bucket.false) };
+  }).filter(r => r.yes || r.no);
+}
+
+// History: averages card for the viewed day / week / month, compared with the one before.
+function renderHistoryAverages(period, range) {
+  if (!window.ProgressPond || !window.ProgressPond.periodAverages) return null;
+  const pond = window.ProgressPond;
+  const prevKey = period === 'daily' ? addDays(viewedDay, -1) : shiftPeriod(period, viewedDay, -1);
+  const prevRange = periodRange(period, prevKey);
+  const noun = PERIOD_NOUN[period];
+  const today = dateKey();
+  const isCurrent = today >= range.start && today <= range.end;
+  const phrase = period === 'daily' ? (isCurrent ? 'today' : 'this day') : `this ${noun}`;
+  const prevTasks = taskTotals(period, prevKey);
+  return h('div', { class: 'day-notes history-averages' },
+    h('h3', { text: `Averages for ${period === 'daily' ? 'the day' : `the ${noun}`}` }),
+    h('p', { class: 'muted small', text: `Arrows compare with the previous ${noun}.` }),
+    buildAverageSections(pond.periodAverages(range.start, range.end), {
+      settingsKey: 'openAveragesHistory', noun, phrase,
+      prev: pond.periodAverages(prevRange.start, prevRange.end),
+      tasks: { cur: taskTotals(period, viewedDay), prev: prevTasks.total ? prevTasks : null },
+      links: period === 'daily' ? null : moodVsTasks(range)
+    }));
 }
 
 function renderEveningReview() {
@@ -669,13 +870,12 @@ function renderHistoryDay(box) {
         h('span', { text: `${s.percent}%` })),
       progressBar(s.percent));
 
-    const cols = h('div', { class: 'history-cols' });
-
-    const tasksCol = h('div', {}, h('h3', { text: 'Checklist' }));
+    const tasksCol = h('div', { class: 'day-checklist' }, h('h3', { text: 'Checklist' }));
     if (!day.tasks.length) tasksCol.append(h('p', { class: 'muted small', text: 'No tasks.' }));
     groupByCategory(day.tasks).forEach(([cat, list]) => {
+      const done = list.filter(t => t.completed).length;
       tasksCol.append(
-        h('h4', { text: cat }),
+        h('h4', { text: `${cat} · ${done}/${list.length}` }),
         h('ul', { class: 'history-list' }, list.map(t =>
           h('li', { class: t.completed ? 'done' : 'missed' },
             h('span', { class: 'mark', 'aria-hidden': 'true', text: t.completed ? '✓' : '○' }),
@@ -683,21 +883,10 @@ function renderHistoryDay(box) {
             h('span', { text: t.text }),
             t.completed && t.completedAt ? h('small', { class: 'muted', text: formatTime(t.completedAt) }) : null))));
     });
-
-    const actCol = h('div', {}, h('h3', { text: 'Activity' }));
-    if (!day.activity.length) actCol.append(h('p', { class: 'muted small', text: 'No activity logged.' }));
-    else actCol.append(h('ol', { class: 'timeline' }, day.activity.map((a, i) => [a, i]).reverse().map(([a, i]) =>
-      h('li', {},
-        h('time', { datetime: a.at, text: formatTime(a.at) }),
-        h('span', { class: `tag tag-${a.type}`, text: ACTIVITY_LABELS[a.type] || a.type }),
-        h('span', { text: a.text + (a.detail ? ` (${a.detail})` : '') }),
-        h('button', { class: 'btn tiny danger', type: 'button', text: '×', title: 'Delete this activity entry',
-          'aria-label': `Delete activity: ${ACTIVITY_LABELS[a.type] || a.type} ${a.text} at ${formatTime(a.at)}`,
-          onclick: () => deleteActivity(viewedDay, i, a) })))));
-
-    cols.append(tasksCol, actCol);
-    box.append(cols);
+    box.append(tasksCol);
   }
+  const averages = renderHistoryAverages('daily', { start: viewedDay, end: viewedDay });
+  if (averages) box.append(averages);
   if (pondSection) box.append(pondSection);
   if (dayNotes.length) box.append(renderNotesSection(dayNotes, false));
 
@@ -763,18 +952,10 @@ function renderHistoryRange(box, period, range) {
     cols.append(daysCol, catCol);
     box.append(cols);
   }
+  const averages = renderHistoryAverages(period, range);
+  if (averages) box.append(averages);
   if (pondSection) box.append(pondSection);
   if (summary.notes.length) box.append(renderNotesSection(summary.notes, true));
-}
-
-// Remove one entry from a day's activity log (the checklist itself is unchanged).
-function deleteActivity(key, index, entry) {
-  const day = state.history[key];
-  if (!day || day.activity[index] !== entry) return;
-  if (!confirm(`Delete this activity entry?\n${formatTime(entry.at)} · ${ACTIVITY_LABELS[entry.type] || entry.type}: ${entry.text}`)) return;
-  day.activity.splice(index, 1);
-  saveData();
-  renderHistory();
 }
 
 function openDay(key) {
@@ -977,7 +1158,7 @@ function generatePdf(summary, opts) {
   // Stat tiles
   const t = summary.totals;
   const tiles = summary.period === 'daily'
-    ? [['Completed', `${t.completed}/${t.total}`], ['Completion', `${t.percent}%`], ['Activity entries', String(t.activityCount)]]
+    ? [['Completed', `${t.completed}/${t.total}`], ['Completion', `${t.percent}%`], ['Tasks left', String(t.total - t.completed)]]
     : [['Days tracked', String(t.daysTracked)], ['Tasks completed', `${t.completed}/${t.total}`], ['Avg completion', `${t.percent}%`], ['Perfect days', String(t.perfect)]];
   const gap = 10, tw = (CW - gap * (tiles.length - 1)) / tiles.length;
   tiles.forEach(([label, value], i) => {
@@ -1076,9 +1257,9 @@ function generatePdf(summary, opts) {
 
   // Task details
   const showTasks = !!opts.includeTasks;
-  if (showTasks || opts.includeActivity) {
+  if (showTasks) {
     summary.days.forEach(d => {
-      heading(summary.period === 'daily' ? (showTasks ? 'Checklist' : 'Activity') : `${formatLongDate(d.key)}  (${d.stats.completed}/${d.stats.total})`);
+      heading(summary.period === 'daily' ? 'Checklist' : `${formatLongDate(d.key)}  (${d.stats.completed}/${d.stats.total})`);
       if (showTasks) {
         if (!d.tasks.length) para('No tasks recorded.', 10, 'italic', MUTED);
         groupByCategory(d.tasks).forEach(([cat, list]) => {
@@ -1094,17 +1275,6 @@ function generatePdf(summary, opts) {
             y += lines.length * 13.5 + 2;
           });
           y += 4;
-        });
-      }
-      if (opts.includeActivity && d.activity.length) {
-        ensure(30);
-        setFont(10, 'bold', MUTED); doc.text('Activity log', M, y + 10); y += 15;
-        d.activity.forEach(a => {
-          setFont(9, 'normal', MUTED);
-          ensure(13);
-          doc.text(pdfText(formatTime(a.at)), M + 6, y + 9);
-          setFont(9, 'bold', TEXT); doc.text(pdfText(ACTIVITY_LABELS[a.type] || a.type), M + 62, y + 9);
-          para(a.text + (a.detail ? ` (${a.detail})` : ''), 9, 'normal', TEXT, M + 130, CW - 130);
         });
       }
     });
@@ -1171,17 +1341,16 @@ function downloadPdf(period, key, opts, status) {
 function onDownloadPdf() {
   downloadPdf(selectedPeriod(), viewedDay, {
     includeTasks: $('#optTasks').checked,
-    includeActivity: $('#optActivity').checked,
     includeNotes: $('#optBrainDump').checked,
     includeHops: $('#optHops').checked,
     includePond: $('#optPond').checked
   }, $('#summaryStatus'));
 }
 
-// Evening Review "Export PDF": today's tasks, hops, activity and brain dump notes (+ graph if chosen).
+// Evening Review "Export PDF": today's tasks, hops and brain dump notes (+ graph if chosen).
 function onExportToday() {
   snapshotInto(dateKey());
-  downloadPdf('daily', dateKey(), { includeTasks: true, includeHops: true, includeActivity: true, includeNotes: true, includePond: $('#optPondEvening').checked }, $('#eveningStatus'));
+  downloadPdf('daily', dateKey(), { includeTasks: true, includeHops: true, includeNotes: true, includePond: $('#optPondEvening').checked }, $('#eveningStatus'));
 }
 
 /* ---------- Tabs ---------- */
@@ -1199,13 +1368,16 @@ function switchTab(name) {
   if (name === 'history') renderHistory();
   if (name === 'today') renderPondAverages();
   if (name === 'pond' && window.ProgressPond) window.ProgressPond.refresh();
+  if (name === 'settings' && typeof renderSettings === 'function') renderSettings();
 }
 
 /* ---------- Wiring ---------- */
 
 function renderAll() {
+  renderCategorySelect();
   renderToday();
   renderProgress();
+  if (typeof renderStreaks === 'function') renderStreaks();
   renderEveningReview();
   renderPondAverages();
   renderPickList();
@@ -1213,12 +1385,21 @@ function renderAll() {
   if (activeTab === 'history') renderHistory();
 }
 
+// Global form: the category list (your routines from Settings).
+function renderCategorySelect() {
+  const select = $('#globalCategory');
+  const current = select.value;
+  select.innerHTML = '';
+  categories().forEach(c => select.append(h('option', { text: c, value: c })));
+  if (categories().includes(current)) select.value = current;
+}
+
 // Global form: "Pick a suggested task" dropdown for the chosen category.
 function renderPickList() {
   const category = $('#globalCategory').value;
   const pick = $('#globalSuggestion');
   const have = new Set(state.tasks.filter(t => t.category === category).map(t => t.text.toLowerCase()));
-  const ideas = (SUGGESTIONS[category] || []).filter(sug => !have.has(sug.toLowerCase()));
+  const ideas = suggestionsFor(category).filter(sug => !have.has(sug.toLowerCase()));
   pick.innerHTML = '';
   pick.append(h('option', { value: '', text: ideas.length ? `Pick a suggested task (${ideas.length})` : 'All suggestions added' }));
   ideas.forEach(sug => pick.append(h('option', { value: sug, text: sug })));
@@ -1227,7 +1408,7 @@ function renderPickList() {
 
 function initEvents() {
   const select = $('#globalCategory');
-  CATEGORIES.forEach(c => select.append(h('option', { text: c })));
+  renderCategorySelect();
   select.addEventListener('change', renderPickList);
   $('#globalSuggestion').addEventListener('change', e => {
     if (e.target.value) addTask(select.value, e.target.value);
@@ -1358,7 +1539,10 @@ function initEvents() {
 
 function init() {
   initEvents();
-  document.addEventListener('pond:changed', renderPondAverages);
+  document.addEventListener('pond:changed', () => {
+    renderPondAverages();
+    if (typeof renderStreaks === 'function') renderStreaks();
+  });
   if (!rolloverIfNeeded()) { snapshotInto(dateKey()); saveData(); renderAll(); }
 }
 

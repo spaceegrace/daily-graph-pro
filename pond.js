@@ -137,6 +137,56 @@
         motivationText.textContent = frogQuotes[index];
     }
 
+    /* ---------- Goals & units (set in the Settings tab; glucose is stored in mg/dL) ---------- */
+
+    var DEFAULT_GOALS = { glucoseLow: 70, glucoseHigh: 180, unit: "mg/dL", water: 8, movement: 30, sleep: 7 };
+
+    function goals() {
+        var g = typeof window.getGoals === "function" ? window.getGoals() : {};
+        return Object.assign({}, DEFAULT_GOALS, g || {});
+    }
+
+    function isMmol() { return goals().unit === "mmol/L"; }
+
+    // mg/dL -> number in the chosen unit
+    function toUnit(mg) {
+        return isMmol() ? Math.round(mg / 18 * 10) / 10 : Math.round(mg);
+    }
+
+    function fmtG(mg, noUnit) {
+        return toUnit(mg) + (noUnit ? "" : " " + goals().unit);
+    }
+
+    function inRangeMg(v) {
+        var g = goals();
+        return v >= g.glucoseLow && v <= g.glucoseHigh;
+    }
+
+    /* ---------- Which day is being logged / viewed ---------- */
+
+    function getSelectedDay() {
+        var el = document.getElementById("manualDateInput");
+        var today = todayKey();
+        var v = el && el.value ? el.value : today;
+        return v > today ? today : v;
+    }
+
+    function isViewingToday() { return getSelectedDay() === todayKey(); }
+
+    // The selected day's entries (the Progress Pond tab shows one day at a time).
+    function V() {
+        var d = getSelectedDay();
+        return logsBetween(d, d);
+    }
+
+    var lastId = 0;
+    function nextId() {
+        var id = Date.now();
+        if (id <= lastId) id = lastId + 1;
+        lastId = id;
+        return id;
+    }
+
     function escapeHtml(value) {
         return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
             return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -208,27 +258,64 @@
             });
         });
 
-        document.querySelectorAll(".drop-btn").forEach(function (btn, index) {
-            btn.addEventListener("click", function () {
-                var active = btn.classList.contains("active");
-
-                if (active) {
-                    btn.classList.remove("active");
-                    pondData.waterCount = Math.max(0, pondData.waterCount - 1);
-                    saveAndRefresh();
-                } else {
-                    btn.classList.add("active");
-                    pondData.waterCount = index + 1;
-
-                    addLog("waterLog", {
-                        type: "water",
-                        val: pondData.waterCount,
-                        icon: "💧",
-                        fullDate: currentFullDate(getSelectedTime())
-                    });
-                }
+        // Droplets show the selected day's glasses; they start empty each new day.
+        var drops = document.querySelector(".droplet-container");
+        if (drops) {
+            drops.addEventListener("click", function (e) {
+                var btn = e.target.closest(".drop-btn");
+                if (!btn) return;
+                setGlasses(Number(btn.dataset.index) + 1 === glassesFor(getSelectedDay()) ? Number(btn.dataset.index) : Number(btn.dataset.index) + 1);
             });
+        }
+
+        // Changing the day shows that day's entries (and new entries go to it).
+        var dateInput = document.getElementById("manualDateInput");
+        if (dateInput) dateInput.addEventListener("change", function () {
+            if (!dateInput.value || dateInput.value > todayKey()) dateInput.value = todayKey();
+            renderAll();
         });
+
+        // New day while the app is open: show today.
+        var lastSeen = todayKey();
+        setInterval(function () {
+            var t = todayKey();
+            if (t === lastSeen) return;
+            if (dateInput && dateInput.value === lastSeen) dateInput.value = t;
+            if (dateInput) dateInput.max = t;
+            lastSeen = t;
+            syncTodayWater();
+            saveAndRefresh();
+        }, 30000);
+    }
+
+    // Glasses of water logged on a day (the highest droplet tapped).
+    function glassesFor(dayKey) {
+        return pondData.waterLog.reduce(function (m, w) {
+            return entryDayKey(w) === dayKey ? Math.max(m, Number(w.val) || 0) : m;
+        }, 0);
+    }
+
+    function syncTodayWater() {
+        pondData.waterCount = glassesFor(todayKey());
+    }
+
+    // Tap droplet n to fill up to n glasses; tap the last full one to empty it.
+    function setGlasses(n) {
+        var day = getSelectedDay();
+        var current = glassesFor(day);
+        if (n > current) {
+            addLog("waterLog", { type: "water", val: n, icon: "💧", fullDate: currentFullDate(getSelectedTime()) });
+            return;
+        }
+        pondData.waterLog = pondData.waterLog.filter(function (w) {
+            return !(entryDayKey(w) === day && Number(w.val) > n);
+        });
+        if (n > 0 && glassesFor(day) < n) {
+            addLog("waterLog", { type: "water", val: n, icon: "💧", fullDate: currentFullDate(getSelectedTime()) });
+            return;
+        }
+        syncTodayWater();
+        saveAndRefresh();
     }
 
     function setClick(id, fn) {
@@ -243,6 +330,11 @@
 
     function resetTimePicker() {
         var timeInput = document.getElementById("manualTimeInput");
+        var dateInput = document.getElementById("manualDateInput");
+        if (dateInput) {
+            dateInput.value = todayKey();
+            dateInput.max = todayKey();
+        }
         if (!timeInput) return;
 
         var now = new Date();
@@ -264,8 +356,11 @@
                 hour12: false
             });
 
+        var parts = getSelectedDay().split("-").map(Number);
+        var day = new Date(parts[0], parts[1] - 1, parts[2]);
+
         return (
-            now.toLocaleDateString([], {
+            day.toLocaleDateString([], {
                 month: "short",
                 day: "numeric"
             }) +
@@ -299,7 +394,8 @@
         if (!pondData[logArray]) pondData[logArray] = [];
 
         pondData[logArray].push({
-            id: Date.now(),
+            id: nextId(),
+            day: getSelectedDay(),
             type: payload.type || "",
             val: payload.val,
             icon: payload.icon,
@@ -314,6 +410,7 @@
             fullDate: payload.fullDate
         });
 
+        if (logArray === "waterLog") syncTodayWater();
         saveAndRefresh();
     }
 
@@ -324,7 +421,7 @@
         if (!input || !input.value.trim()) return;
 
         pondData.daily.push({
-            id: Date.now(),
+            id: nextId(),
             text: input.value.trim(),
             priority: priority ? priority.value : "Medium"
         });
@@ -342,7 +439,8 @@
             var item = pondData.daily.splice(idx, 1)[0];
 
             pondData.history.push({
-                id: Date.now(),
+                id: nextId(),
+                day: getSelectedDay(),
                 text: "[" + item.priority + "] " + item.text,
                 fullDate: currentFullDate(getSelectedTime())
             });
@@ -363,16 +461,19 @@
         var input = document.getElementById("sugarInput");
         if (!input) return;
 
-        var val = parseInt(input.value, 10);
-        if (!val) return;
+        var entered = parseFloat(input.value);
+        if (!entered || entered <= 0) return;
+        // Stored in mg/dL; mmol/L readings are converted.
+        var val = isMmol() ? Math.round(entered * 18) : Math.round(entered);
+        var g = goals();
 
         addLog("sugarLog", {
             type: "sugar",
             val: val,
             color:
-                val < 70 || val > 250
+                val < g.glucoseLow || val > 250
                     ? "#ff4d4d"
-                    : val > 180
+                    : val > g.glucoseHigh
                     ? "#ffa500"
                     : "#2d5a27",
             fullDate: currentFullDate(getSelectedTime())
@@ -510,53 +611,35 @@
         input.value = "";
     };
 
+    function dayLabel() {
+        return isViewingToday() ? "today" : shortDayLabel(getSelectedDay());
+    }
+
+    function removeDayEntries(names) {
+        var day = getSelectedDay();
+        names.forEach(function (name) {
+            pondData[name] = (pondData[name] || []).filter(function (e) { return entryDayKey(e) !== day; });
+        });
+        syncTodayWater();
+    }
+
     function clearWater() {
-        pondData.waterCount = 0;
-        pondData.waterLog = [];
+        removeDayEntries(["waterLog"]);
         saveAndRefresh();
     }
 
+    // "Clear Day": the selected day's tracker entries and completed hops (open hops stay).
     function clearDayKeepGoals() {
-        if (!confirm("Clear today's logs and completed goals? Your active goal list will stay.")) return;
-
-        pondData.history = [];
-
-        pondData.moodLog = [];
-        pondData.sugarLog = [];
-        pondData.carbLog = [];
-        pondData.waterLog = [];
-        pondData.insulinLog = [];
-        pondData.sleepLog = [];
-        pondData.stressLog = [];
-        pondData.energyLog = [];
-        pondData.symptomLog = [];
-        pondData.exerciseLog = [];
-
-        pondData.waterCount = 0;
-
-        resetTimePicker();
+        if (!confirm("Clear " + dayLabel() + "'s logs and completed hops? Your open hops will stay.")) return;
+        removeDayEntries(TRACKER_LOGS.concat(["history"]));
         saveAndRefresh();
     }
 
+    // "Reset All": the selected day's entries, its completed hops and all open hops. Other days are kept.
     function resetDayEverything() {
-        if (!confirm("Reset the entire day? This clears active goals, completed goals, and all tracker data.")) return;
-
+        if (!confirm("Reset " + dayLabel() + "? This clears that day's tracker data and completed hops, plus all open hops. Other days are kept.")) return;
+        removeDayEntries(TRACKER_LOGS.concat(["history"]));
         pondData.daily = [];
-        pondData.history = [];
-
-        pondData.moodLog = [];
-        pondData.sugarLog = [];
-        pondData.carbLog = [];
-        pondData.waterLog = [];
-        pondData.insulinLog = [];
-        pondData.sleepLog = [];
-        pondData.stressLog = [];
-        pondData.energyLog = [];
-        pondData.symptomLog = [];
-        pondData.exerciseLog = [];
-
-        pondData.waterCount = 0;
-
         resetTimePicker();
         saveAndRefresh();
     }
@@ -671,14 +754,16 @@ function getClosestEntryByTime(targetEntry, log, maxMinuteGap) {
 function generateHealthInsights() {
     var insights = [];
 
-    var sortedSugar = sortByLoggedTime(pondData.sugarLog);
-    var sortedMood = sortByLoggedTime(pondData.moodLog);
-    var sortedSleep = sortByLoggedTime(pondData.sleepLog);
-    var sortedStress = sortByLoggedTime(pondData.stressLog);
-    var sortedEnergy = sortByLoggedTime(pondData.energyLog);
-    var sortedExercise = sortByLoggedTime(pondData.exerciseLog);
+    var view = V();
+    var g = goals();
+    var sortedSugar = sortByLoggedTime(view.sugarLog);
+    var sortedMood = sortByLoggedTime(view.moodLog);
+    var sortedSleep = sortByLoggedTime(view.sleepLog);
+    var sortedStress = sortByLoggedTime(view.stressLog);
+    var sortedEnergy = sortByLoggedTime(view.energyLog);
+    var sortedExercise = sortByLoggedTime(view.exerciseLog);
 
-    var stats = calculateDailyStats();
+    var stats = view.sugarLog.length ? calculateDailyStats(view.sugarLog) : null;
 
    if (!stats) {
        if (
@@ -687,7 +772,7 @@ function generateHealthInsights() {
            sortedStress.length ||
            sortedEnergy.length ||
            sortedExercise.length ||
-           pondData.symptomLog.length
+           view.symptomLog.length
        ) {
            insights.push("You have health data logged. Add glucose readings too if you want blood sugar pattern insights.");
        } else {
@@ -697,13 +782,13 @@ function generateHealthInsights() {
        return insights;
    }
 
-    if (stats.max > 180) {
+    if (stats.max > g.glucoseHigh) {
         insights.push(
             "Higher glucose appeared today. Compare nearby carbs, stress, sleep, or symptoms."
         );
     }
 
-    if (stats.min < 70) {
+    if (stats.min < g.glucoseLow) {
         insights.push(
             "A lower glucose reading appeared today. It may help to compare it with meals, insulin, or energy."
         );
@@ -723,7 +808,7 @@ function generateHealthInsights() {
 
     if (sortedSleep.length && sortedSugar.length) {
         var lowSleep = sortedSleep.filter(function (s) {
-            return (s.sleepHours || s.val) < 6;
+            return (s.sleepHours || s.val) < g.sleep;
         });
 
         if (lowSleep.length) {
@@ -765,7 +850,10 @@ function generateHealthInsights() {
         }
     }
 
-    if (pondData.symptomLog.length >= 2) {
+    var pattern = timeOfDayPattern(view.sugarLog);
+    if (pattern) insights.push(pattern);
+
+    if (view.symptomLog.length >= 2) {
         insights.push(
             "Multiple symptoms were logged today. Over time this may reveal useful body patterns."
         );
@@ -857,9 +945,10 @@ function renderInsightPanel() {
 
         currentRow++;
 
-        var goals = pondData.history.slice().reverse();
-        var symptoms = pondData.symptomLog.slice().reverse();
-        var sleep = pondData.sleepLog.slice().reverse();
+        var view = V();
+        var goals = view.history.slice().reverse();
+        var symptoms = view.symptomLog.slice().reverse();
+        var sleep = view.sleepLog.slice().reverse();
 
         var maxRows = Math.max(goals.length, symptoms.length, sleep.length, 1);
 
@@ -902,7 +991,7 @@ function renderInsightPanel() {
 
         saveAs(
             new Blob([buffer]),
-            "Progress_Pond_Report_" + new Date().toISOString().slice(0, 10) + ".xlsx"
+            "Progress_Pond_Report_" + getSelectedDay() + ".xlsx"
         );
     }
 
@@ -916,29 +1005,44 @@ function renderInsightPanel() {
    }
 
     function renderBasicUI() {
-        var currentDate = document.getElementById("currentDate");
-
-        if (currentDate) {
-            currentDate.textContent = new Date().toLocaleDateString("en-US", {
-                weekday: "long",
-                month: "long",
-                day: "numeric"
-            });
-        }
-
-        document.querySelectorAll(".drop-btn").forEach(function (btn, i) {
-            if (i < pondData.waterCount) {
-                btn.classList.add("active");
-            } else {
-                btn.classList.remove("active");
-            }
+        var day = getSelectedDay();
+        var parts = day.split("-").map(Number);
+        var label = new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString("en-US", {
+            weekday: "long",
+            month: "long",
+            day: "numeric"
         });
 
-        var waterText = document.getElementById("waterCountText");
+        var currentDate = document.getElementById("currentDate");
+        if (currentDate) currentDate.textContent = label;
 
-        if (waterText) {
-            waterText.textContent = pondData.waterCount + " / 8";
+        var note = document.getElementById("pastDayNote");
+        if (note) {
+            note.hidden = isViewingToday();
+            note.textContent = "📅 Viewing " + label + ". New entries are saved to this day.";
         }
+
+        var sugarInput = document.getElementById("sugarInput");
+        if (sugarInput) {
+            sugarInput.placeholder = goals().unit;
+            sugarInput.step = isMmol() ? "0.1" : "1";
+            sugarInput.setAttribute("aria-label", "Glucose in " + goals().unit);
+        }
+
+        var goal = Math.max(1, Math.min(16, Number(goals().water) || 8));
+        var glasses = glassesFor(day);
+        var drops = document.querySelector(".droplet-container");
+        if (drops) {
+            var html = "";
+            for (var i = 0; i < Math.max(goal, glasses); i++) {
+                html += '<button class="drop-btn' + (i < glasses ? " active" : "") + '" type="button" data-index="' + i +
+                    '" aria-label="Glass ' + (i + 1) + '" aria-pressed="' + (i < glasses) + '">💧</button>';
+            }
+            drops.innerHTML = html;
+        }
+
+        var waterText = document.getElementById("waterCountText");
+        if (waterText) waterText.textContent = glasses + " / " + goal;
     }
 
     function renderTasks() {
@@ -972,8 +1076,11 @@ function renderInsightPanel() {
 
         dailyList.innerHTML = listHtml || '<li class="muted small">No active hops yet. Add one above.</li>';
 
-        var total = pondData.daily.length + pondData.history.length;
-        var percent = total ? Math.round((pondData.history.length / total) * 100) : 0;
+        // Progress for the selected day: hops done that day vs. still open (open ones only count today).
+        var doneToday = V().history.length;
+        var open = isViewingToday() ? pondData.daily.length : 0;
+        var total = open + doneToday;
+        var percent = total ? Math.round((doneToday / total) * 100) : 0;
 
         var progress = document.getElementById("dailyProgress");
         var progressText = document.getElementById("dailyProgressText");
@@ -983,7 +1090,8 @@ function renderInsightPanel() {
     }
 
     function renderAnalytics() {
-        var stats = calculateDailyStats();
+        var view = V();
+        var stats = view.sugarLog.length ? calculateDailyStats(view.sugarLog) : null;
         var panel = document.getElementById("analyticsPanel");
 
         if (!panel) return;
@@ -999,13 +1107,13 @@ function renderInsightPanel() {
 
         panel.innerHTML =
             "<div>📊 Avg: " +
-            stats.avg +
+            fmtG(stats.avg) +
             "</div>" +
             "<div>⬆️ High: " +
-            stats.max +
+            fmtG(stats.max, true) +
             "</div>" +
             "<div>⬇️ Low: " +
-            stats.min +
+            fmtG(stats.min, true) +
             "</div>" +
             "<div>🌊 Stability: " +
             stats.stability +
@@ -1013,12 +1121,13 @@ function renderInsightPanel() {
     }
 
        function renderHistory() {
+       var view = V();
        var hopHistory = document.getElementById("dailyHistoryList");
 
        if (hopHistory) {
            var hopHtml = "";
    
-           pondData.history
+           view.history
                .slice()
                .reverse()
                .slice(0, 40)
@@ -1036,7 +1145,7 @@ function renderInsightPanel() {
                        "</div>";
                });   
 
-           hopHistory.innerHTML = hopHtml || '<p class="muted small">No completed goals yet.</p>';
+           hopHistory.innerHTML = hopHtml || '<p class="muted small">No hops completed on this day yet.</p>';
        }
 
        var combined = [];
@@ -1052,39 +1161,39 @@ function renderInsightPanel() {
            });
        }
 
-       pushItems(pondData.moodLog, function (m) {
+       pushItems(view.moodLog, function (m) {
            return (m.icon || "") + " " + m.val;
        }, "mood");
 
-       pushItems(pondData.sugarLog, function (s) {
-           return "🩸 " + s.val + " mg/dL";
+       pushItems(view.sugarLog, function (s) {
+           return "🩸 " + fmtG(s.val);
        }, "sugar");
 
-       pushItems(pondData.carbLog, function (c) {
+       pushItems(view.carbLog, function (c) {
            return "🥣 " + c.val + "g carbs";
        }, "carb");
 
-       pushItems(pondData.insulinLog, function (i) {
+       pushItems(view.insulinLog, function (i) {
            return "💉 " + i.val + " units";
        }, "insulin");
 
-       pushItems(pondData.sleepLog, function (sl) {
+       pushItems(view.sleepLog, function (sl) {
            return "😴 Sleep: " + (sl.sleepHours || sl.val) + " hrs, " + sl.sleepQuality;
        }, "sleep");
 
-       pushItems(pondData.waterLog, function (w) {
+       pushItems(view.waterLog, function (w) {
            return "💧 Water #" + w.val;
        }, "water");
 
-       pushItems(pondData.stressLog, function (s) {
+       pushItems(view.stressLog, function (s) {
            return "🧠 Stress: " + s.val;
        }, "stress");
 
-       pushItems(pondData.energyLog, function (e) {
+       pushItems(view.energyLog, function (e) {
            return "⚡ Energy: " + e.val;
        }, "energy");
 
-       pushItems(pondData.exerciseLog, function (ex) {
+       pushItems(view.exerciseLog, function (ex) {
            return "🏃 " + ex.exerciseType + " (" + ex.duration + " min, " + ex.intensity + ")";
        }, "exercise");
 
@@ -1113,7 +1222,7 @@ function renderInsightPanel() {
                    "</div>";
            });
 
-           tracker.innerHTML = trackerHtml || '<p class="muted small">No stats logged yet.</p>';
+           tracker.innerHTML = trackerHtml || '<p class="muted small">Nothing logged on this day yet.</p>';
        }
 
        var symptomHistory = document.getElementById("symptomHistoryList");
@@ -1121,7 +1230,7 @@ function renderInsightPanel() {
        if (symptomHistory) {
            var symptomHtml = "";
 
-           pondData.symptomLog
+           view.symptomLog
                .slice()
                .reverse()
                .slice(0, 50)
@@ -1139,7 +1248,7 @@ function renderInsightPanel() {
                        "</div>";
                });
 
-           symptomHistory.innerHTML = symptomHtml || '<p class="muted small">No symptoms logged yet.</p>';
+           symptomHistory.innerHTML = symptomHtml || '<p class="muted small">No symptoms logged on this day.</p>';
        }
    }
 
@@ -1156,14 +1265,15 @@ function renderInsightPanel() {
 
         if (pondChart) pondChart.destroy();
         applyChartTheme(isDarkMode());
-        pondChart = new Chart(canvas.getContext("2d"), buildChartConfig(pondData, false));
+        pondChart = new Chart(canvas.getContext("2d"), buildChartConfig(V(), false));
     }
 
     /* ---------- Day helpers (used for the PDF report) ---------- */
 
-    // Entries are always logged on the day they were created (only the time can be changed),
-    // and their id is the creation timestamp, so it tells us the day.
+    // New entries store the day they were logged for (any date can be picked).
+    // Older entries don't, but their id is the creation timestamp, so it tells us the day.
     function entryDayKey(entry) {
+        if (entry && entry.day) return entry.day;
         var d = new Date(Number(entry.id));
         if (isNaN(d.getTime())) return "";
         return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -1227,8 +1337,12 @@ function renderInsightPanel() {
         var lines = [];
         var stats = calculateDailyStats(logs.sugarLog);
         if (stats) {
-            lines.push("Glucose: avg " + stats.avg + " mg/dL, high " + stats.max + ", low " + stats.min +
-                ", stability " + stats.stability + "% (" + plural(logs.sugarLog.length, "reading", "readings") + ")");
+            var gs = glucoseStats(logs.sugarLog);
+            lines.push("Glucose: avg " + fmtG(stats.avg) + ", high " + fmtG(stats.max, true) + ", low " + fmtG(stats.min, true) +
+                ", " + gs.inRange + "% in range (" + fmtG(goals().glucoseLow, true) + "-" + fmtG(goals().glucoseHigh) + "), stability " +
+                stats.stability + "% (" + plural(logs.sugarLog.length, "reading", "readings") + ")");
+            var tod = timeOfDayPattern(logs.sugarLog);
+            if (tod) lines.push("Pattern: " + tod);
         }
         if (logs.carbLog.length) lines.push("Carbs: " + sum(logs.carbLog, function (c) { return c.val; }) + " g total (" + plural(logs.carbLog.length, "entry", "entries") + ")");
         if (logs.insulinLog.length) lines.push("Insulin: " + Math.round(sum(logs.insulinLog, function (i) { return i.val; }) * 10) / 10 + " units total (" + plural(logs.insulinLog.length, "dose", "doses") + ")");
@@ -1303,30 +1417,110 @@ function renderInsightPanel() {
 
     function round1(n) { return Math.round(n * 10) / 10; }
 
-    // Averages for one day, for the Today tab's "Pond Averages" sections.
-    function dayAverages(dayKey) {
-        var logs = logsBetween(dayKey, dayKey);
-        var out = { dayKey: dayKey };
+    function glucoseStats(sugarLog) {
+        var sugars = sugarLog.map(function (s) { return Number(s.val); }).filter(function (v) { return v > 0; });
+        if (!sugars.length) return null;
+        var stats = calculateDailyStats(sugarLog.filter(function (s) { return Number(s.val) > 0; }));
+        return {
+            avg: stats.avg, high: stats.max, low: stats.min, stability: stats.stability, count: sugars.length,
+            inRange: Math.round(sugars.filter(inRangeMg).length / sugars.length * 100),
+            below: Math.round(sugars.filter(function (v) { return v < goals().glucoseLow; }).length / sugars.length * 100),
+            above: Math.round(sugars.filter(function (v) { return v > goals().glucoseHigh; }).length / sugars.length * 100),
+            // Glucose Management Indicator (an estimated A1C from the average; needs lots of readings to mean much)
+            gmi: round1(3.31 + 0.02392 * stats.avg),
+            byTime: glucoseByTime(sugarLog)
+        };
+    }
 
-        var sugars = logs.sugarLog.map(function (s) { return Number(s.val); }).filter(function (v) { return v > 0; });
-        if (sugars.length) {
-            var stats = calculateDailyStats(logs.sugarLog);
-            out.glucose = {
-                avg: stats.avg, high: stats.max, low: stats.min, stability: stats.stability, count: sugars.length,
-                inRange: Math.round(sugars.filter(function (v) { return v >= 70 && v <= 180; }).length / sugars.length * 100)
-            };
+    /* ---------- Time-of-day glucose patterns ---------- */
+
+    var TIME_BUCKETS = [
+        { key: "morning", label: "Morning", emoji: "🌅", from: 5 * 60, to: 11 * 60 },
+        { key: "afternoon", label: "Afternoon", emoji: "☀️", from: 11 * 60, to: 17 * 60 },
+        { key: "evening", label: "Evening", emoji: "🌇", from: 17 * 60, to: 22 * 60 },
+        { key: "night", label: "Night", emoji: "🌙", from: 22 * 60, to: 29 * 60 }
+    ];
+
+    function bucketOf(entry) {
+        var m = timeToMinutes(entry.fullDate);
+        if (m < 5 * 60) m += 24 * 60;
+        for (var i = 0; i < TIME_BUCKETS.length; i++) {
+            if (m >= TIME_BUCKETS[i].from && m < TIME_BUCKETS[i].to) return TIME_BUCKETS[i];
         }
+        return TIME_BUCKETS[3];
+    }
+
+    // Average, highs and lows for each part of the day.
+    function glucoseByTime(sugarLog) {
+        var g = goals();
+        return TIME_BUCKETS.map(function (b) {
+            var vals = sugarLog.filter(function (s) { return Number(s.val) > 0 && bucketOf(s) === b; }).map(function (s) { return Number(s.val); });
+            return {
+                key: b.key, label: b.label, emoji: b.emoji, count: vals.length,
+                avg: vals.length ? Math.round(vals.reduce(function (a, v) { return a + v; }, 0) / vals.length) : null,
+                highs: vals.filter(function (v) { return v > g.glucoseHigh; }).length,
+                lows: vals.filter(function (v) { return v < g.glucoseLow; }).length
+            };
+        }).filter(function (b) { return b.count; });
+    }
+
+    // A gentle one-line note on when highs or lows tend to happen (null if there's no clear pattern).
+    function timeOfDayPattern(sugarLog) {
+        var buckets = glucoseByTime(sugarLog);
+        var parts = [];
+        ["highs", "lows"].forEach(function (kind) {
+            var total = buckets.reduce(function (t, b) { return t + b[kind]; }, 0);
+            if (total < 2) return;
+            var top = buckets.slice().sort(function (a, b) { return b[kind] - a[kind]; })[0];
+            if (top[kind] / total >= 0.5) {
+                parts.push(top.emoji + " " + (kind === "highs" ? "Highs" : "Lows") + " cluster in the " + top.label.toLowerCase() +
+                    " (" + top[kind] + " of " + total + ")");
+            }
+        });
+        return parts.length ? parts.join("; ") + "." : null;
+    }
+
+    function groupByDay(list) {
+        var days = {};
+        list.forEach(function (e) {
+            var k = entryDayKey(e);
+            if (!k) return;
+            (days[k] = days[k] || []).push(e);
+        });
+        return days;
+    }
+
+    // Glasses of water per day (the highest droplet tapped that day).
+    function waterByDay(waterLog) {
+        var days = {};
+        waterLog.forEach(function (w) {
+            var k = entryDayKey(w);
+            if (k) days[k] = Math.max(days[k] || 0, Number(w.val) || 0);
+        });
+        return days;
+    }
+
+    // Averages for a date range (one day for Today, or a week/month in History).
+    // Per-day figures divide by the number of days that had that kind of entry.
+    function periodAverages(startKey, endKey) {
+        var logs = logsBetween(startKey, endKey);
+        var single = startKey === endKey;
+        var today = todayKey();
+        var out = { start: startKey, end: endKey, single: single };
+
+        out.glucose = glucoseStats(logs.sugarLog);
 
         if (logs.moodLog.length) {
             var moodAvg = average(logs.moodLog, function (m) { return moodScores[m.val]; });
             var mostly = nearestLabel(moodScores, moodAvg);
             out.mood = {
-                avg: round1(moodAvg), label: mostly, emoji: moodEmojis[mostly],
-                logged: sortByLoggedTime(logs.moodLog).map(function (m) { return { emoji: m.icon || moodEmojis[m.val] || "", name: m.val, time: getTime(m.fullDate) }; })
+                avg: round1(moodAvg), label: mostly, emoji: moodEmojis[mostly], count: logs.moodLog.length,
+                counts: countBy(logs.moodLog, function (m) { return (moodEmojis[m.val] || "") + " " + m.val; }),
+                logged: sortByLoggedTime(logs.moodLog).map(function (m) { return { emoji: m.icon || moodEmojis[m.val] || "", name: m.val, time: getTime(m.fullDate), day: entryDayKey(m) }; })
             };
         }
         if (logs.stressLog.length) {
-            var stressAvg = average(logs.stressLog, function (s) { return s.score || stressScores[s.val]; });
+            var stressAvg = average(logs.stressLog, function (x) { return x.score || stressScores[x.val]; });
             out.stress = { avg: round1(stressAvg), label: nearestLabel(stressScores, stressAvg), count: logs.stressLog.length };
         }
         if (logs.energyLog.length) {
@@ -1334,40 +1528,86 @@ function renderInsightPanel() {
             out.energy = { avg: round1(energyAvg), label: nearestLabel(energyScores, energyAvg), count: logs.energyLog.length };
         }
 
-        var today = dayKey === todayKey();
+        var hopDays = Object.keys(groupByDay(logs.history)).length;
         out.hops = {
             done: logs.history.map(function (h) {
                 var m = /^\[(High|Medium|Low)\]\s*/.exec(h.text || "");
-                return { text: m ? h.text.slice(m[0].length) : h.text, priority: m ? m[1] : "", time: getTime(h.fullDate) };
-            }),
-            open: today ? (pondData.daily || []).map(function (g) { return { text: g.text, priority: g.priority }; }) : []
+                return { text: m ? h.text.slice(m[0].length) : h.text, priority: m ? m[1] : "", time: getTime(h.fullDate), day: entryDayKey(h) };
+            }).sort(function (x, y) { return (x.day + x.time) < (y.day + y.time) ? -1 : 1; }),
+            open: today >= startKey && today <= endKey
+                ? (pondData.daily || []).map(function (g) { return { text: g.text, priority: g.priority }; })
+                : [],
+            days: hopDays
         };
 
-        var glasses = logs.waterLog.reduce(function (m, w) { return Math.max(m, Number(w.val) || 0); }, 0);
-        if (today) glasses = Math.max(glasses, Number(pondData.waterCount) || 0);
-        out.water = { glasses: glasses, goal: 8 };
+        var water = waterByDay(logs.waterLog);
+        var waterGoal = Number(goals().water) || 8;
+        var waterDays = Object.keys(water).filter(function (k) { return water[k] > 0; });
+        var totalGlasses = waterDays.reduce(function (t, k) { return t + water[k]; }, 0);
+        out.water = {
+            goal: waterGoal,
+            glasses: single ? (water[startKey] || 0) : totalGlasses,
+            perDay: waterDays.length ? round1(totalGlasses / waterDays.length) : 0,
+            days: waterDays.length,
+            goalDays: waterDays.filter(function (k) { return water[k] >= waterGoal; }).length
+        };
 
         if (logs.sleepLog.length) {
             var last = sortByLoggedTime(logs.sleepLog).slice(-1)[0];
             out.sleep = {
-                avg: round1(average(logs.sleepLog, function (s) { return s.sleepHours || s.val; })),
-                quality: last.sleepQuality, count: logs.sleepLog.length
+                avg: round1(average(logs.sleepLog, function (x) { return x.sleepHours || x.val; })),
+                quality: last.sleepQuality,
+                qualities: countBy(logs.sleepLog, function (x) { return x.sleepQuality; }),
+                count: logs.sleepLog.length
             };
         }
         if (logs.exerciseLog.length) {
+            var exDays = Object.keys(groupByDay(logs.exerciseLog)).length;
+            var minutes = sum(logs.exerciseLog, function (e) { return e.duration; });
             out.exercise = {
-                minutes: sum(logs.exerciseLog, function (e) { return e.duration; }),
+                minutes: minutes, days: exDays, perDay: Math.round(minutes / exDays),
                 types: countBy(logs.exerciseLog, function (e) { return e.exerciseType; })
             };
         }
         if (logs.carbLog.length || logs.insulinLog.length) {
+            var carbDays = Object.keys(groupByDay(logs.carbLog)).length;
+            var insulinDays = Object.keys(groupByDay(logs.insulinLog)).length;
+            var carbs = sum(logs.carbLog, function (c) { return c.val; });
+            var insulin = round1(sum(logs.insulinLog, function (i) { return i.val; }));
             out.food = {
-                carbs: sum(logs.carbLog, function (c) { return c.val; }), carbEntries: logs.carbLog.length,
-                insulin: round1(sum(logs.insulinLog, function (i) { return i.val; })), doses: logs.insulinLog.length
+                carbs: carbs, carbEntries: logs.carbLog.length, carbsPerDay: carbDays ? Math.round(carbs / carbDays) : 0,
+                insulin: insulin, doses: logs.insulinLog.length, insulinPerDay: insulinDays ? round1(insulin / insulinDays) : 0
             };
         }
-        if (logs.symptomLog.length) out.symptoms = countBy(logs.symptomLog, function (s) { return s.symptom; });
+        if (logs.symptomLog.length) out.symptoms = countBy(logs.symptomLog, function (x) { return x.symptom; });
         return out;
+    }
+
+    function dayAverages(dayKey) {
+        return periodAverages(dayKey, dayKey);
+    }
+
+    // One row per day with Progress Pond data, for "Mood vs. tasks" comparisons.
+    function dailyMetrics(startKey, endKey) {
+        var logs = logsBetween(startKey, endKey);
+        var days = {};
+        function day(k) { return (days[k] = days[k] || {}); }
+
+        var sleep = groupByDay(logs.sleepLog);
+        Object.keys(sleep).forEach(function (k) { day(k).sleep = average(sleep[k], function (x) { return x.sleepHours || x.val; }); });
+        var stress = groupByDay(logs.stressLog);
+        Object.keys(stress).forEach(function (k) { day(k).stress = average(stress[k], function (x) { return x.score || stressScores[x.val]; }); });
+        var mood = groupByDay(logs.moodLog);
+        Object.keys(mood).forEach(function (k) { day(k).mood = average(mood[k], function (x) { return moodScores[x.val]; }); });
+        var energy = groupByDay(logs.energyLog);
+        Object.keys(energy).forEach(function (k) { day(k).energy = average(energy[k], function (x) { return x.score || energyScores[x.val]; }); });
+        var sugar = groupByDay(logs.sugarLog);
+        Object.keys(sugar).forEach(function (k) { var g = glucoseStats(sugar[k]); if (g) day(k).inRange = g.inRange; });
+        var water = waterByDay(logs.waterLog);
+        Object.keys(water).forEach(function (k) { day(k).water = water[k]; });
+        var ex = groupByDay(logs.exerciseLog);
+        Object.keys(ex).forEach(function (k) { day(k).exercise = sum(ex[k], function (e) { return e.duration; }); });
+        return days;
     }
 
     // Draws the trend graph for a date range into a visible canvas (History tab).
@@ -1479,12 +1719,12 @@ function renderInsightPanel() {
             datasets.push({
                 label: "Glucose",
                 data: sortedSugar.map(function (s) {
-                    return { x: labelOf(s), y: s.val };
+                    return { x: labelOf(s), y: toUnit(Number(s.val)) };
                 }),
                 borderColor: "#ef4444",
                 backgroundColor: "#ef4444",
                 tension: 0.3,
-                yAxisID: "y"
+                yAxisID: isMmol() ? "yGlucose" : "y"
             });
         }
 
@@ -1642,6 +1882,19 @@ function renderInsightPanel() {
                             text: "Stats"
                         }
                     },
+                    yGlucose: {
+                        position: "left",
+                        display: !!usedAxes.yGlucose,
+                        min: 0,
+                        max: 20,
+                        title: {
+                            display: true,
+                            text: "Glucose (mmol/L)"
+                        },
+                        grid: {
+                            drawOnChartArea: false
+                        }
+                    },
                     yMood: {
                         position: "right",
                         display: !!usedAxes.yMood,
@@ -1708,7 +1961,16 @@ function renderInsightPanel() {
         pdfReport: pdfReport,
         rangeSummary: rangeSummary,
         dayAverages: dayAverages,
+        periodAverages: periodAverages,
+        dailyMetrics: dailyMetrics,
         hopsBetween: hopsBetween,
+        glucoseStats: glucoseStats,
+        logsBetween: logsBetween,
+        entryDayKey: entryDayKey,
+        fmtG: fmtG,
+        toUnit: toUnit,
+        timeOfDayPattern: timeOfDayPattern,
+        selectedDay: getSelectedDay,
         renderRangeChart: renderRangeChart,
         daysWithData: daysWithData,
         get data() {

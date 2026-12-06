@@ -86,6 +86,7 @@ label.switch span::after { content: " 🌙"; }
 #tab-today::before { content: "🌱 "; }
 #tab-history::before { content: "🌸 "; }
 #tab-brain::before { content: "🍃 "; }
+#tab-settings::before { content: "⚙️ "; }
 #tab-pond::before { content: "🪷 "; }
 .panel { display: flex; flex-direction: column; gap: 14px; }
 
@@ -191,6 +192,15 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 .avg-chip { background: var(--card); border: 2px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: .85rem; font-weight: 700; }
 .droplets { font-size: 1.35rem; letter-spacing: .12em; }
 .droplets .empty-drop { filter: grayscale(1) opacity(.3); }
+.avg-chip.compare { border-style: dashed; border-color: var(--accent); color: var(--accent-text); }
+.avg-chip.compare.same { border-color: var(--leaf); color: var(--leaf); }
+.history-averages h3::before { content: "📊 " !important; }
+.history-averages > p { margin: 2px 0 8px; }
+.links-list { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.links-list li { display: flex; gap: 8px; align-items: baseline; font-size: .92rem; }
+.links-list .avg-emoji { font-size: 1.1rem; }
+.day-checklist { margin-top: 16px; }
+.day-checklist h3::before { content: "🌿 "; }
 
 /* Brain dump & evening review */
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
@@ -297,9 +307,6 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
   box-shadow: var(--shadow); overflow: hidden; white-space: nowrap;
 }
 
-/* Activity entries in History can be deleted */
-.timeline li { grid-template-columns: 70px 92px 1fr auto; align-items: center; }
-.timeline .btn.tiny { padding: 0 8px; }
 
 /* Footer note */
 .panel > p.muted { text-align: center; }
@@ -440,4 +447,75 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
+}
+
+/* ---------- Pick a day (Progress Pond) ---------- */
+.past-day-note {
+  margin: 8px 0 0; padding: 8px 12px; border-radius: 12px;
+  background: var(--accent-soft); color: var(--accent-text); font-weight: 700; font-size: .85rem;
+}
+.droplet-container:empty::before { content: "💧"; opacity: .3; }
+
+/* ---------- Glucose by time of day ---------- */
+.avg-chips.time-of-day .avg-chip { background: var(--leaf-soft); }
+
+/* ---------- Streaks & frog badges ---------- */
+.streak-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.streak {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px;
+  padding: 10px 6px; border-radius: 16px; background: var(--soft); border: 2px solid var(--border);
+}
+.streak.lit { border-color: var(--accent); background: var(--accent-soft); }
+.streak-emoji { font-size: 1.5rem; }
+.tiny-text { font-size: .72rem; }
+.badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.badge {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px;
+  padding: 10px 6px; border-radius: 16px; border: 2px dashed var(--border); opacity: .6;
+}
+.badge.earned { opacity: 1; border-style: solid; border-color: var(--leaf); background: var(--leaf-soft); }
+.badge-emoji { font-size: 1.6rem; }
+.badge strong { font-size: .85rem; }
+
+/* ---------- Settings ---------- */
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
+.settings-grid label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: .9rem; }
+.settings-grid .full { grid-column: 1 / -1; margin-top: 4px; }
+.routine { border: 2px solid var(--border); border-radius: 16px; padding: 10px; margin-bottom: 10px; background: var(--soft); }
+.routine-head { display: flex; gap: 6px; align-items: center; }
+.routine details { margin-top: 8px; }
+.routine summary { cursor: pointer; font-weight: 700; color: var(--muted); font-size: .9rem; }
+.suggestion-list { list-style: none; padding: 0; margin: 8px 0; }
+.suggestion-list li { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; border-bottom: 1px dashed var(--border); }
+.icon-btn {
+  background: none; border: none; color: var(--muted); font-size: 1.2rem; line-height: 1;
+  cursor: pointer; padding: 2px 8px; border-radius: 8px;
+}
+.icon-btn:hover, .icon-btn:focus-visible { color: var(--danger); background: var(--accent-soft); }
+.btn.danger { color: var(--danger); }
+.reminder-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 4px; border-bottom: 1px dashed var(--border); }
+.reminder-row.off { opacity: .55; }
+.reminder-label { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+.reminder-label input { accent-color: var(--accent); width: 18px; height: 18px; }
+#addReminderForm { margin: 10px 0; }
+.file-btn { cursor: pointer; display: inline-block; }
+
+/* ---------- Toasts ---------- */
+.toast-area {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+  display: flex; flex-direction: column; gap: 8px; z-index: 50; width: min(92vw, 420px); pointer-events: none;
+}
+.toast {
+  background: var(--card); color: var(--text); border: 2px solid var(--accent); border-radius: 16px;
+  padding: 10px 14px; font-weight: 700; box-shadow: var(--shadow); transition: opacity .5s, transform .5s;
+}
+.toast.leaving { opacity: 0; transform: translateY(10px); }
+
+@media (max-width: 700px) {
+  .streak-row { grid-template-columns: repeat(2, 1fr); }
+  .badge-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .badge .tiny-text { display: none; }
+  .tabs .tab:last-child:nth-child(odd) { grid-column: span 2; }
+  .routine-head { flex-wrap: wrap; }
+  .routine-head .input.grow { flex-basis: 100%; }
 }

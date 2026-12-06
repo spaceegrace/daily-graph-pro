@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
   <div class="app">
@@ -37,6 +37,7 @@
       <button class="tab" role="tab" id="tab-pond" aria-controls="panel-pond" aria-selected="false" data-tab="pond" tabindex="-1">Progress Pond</button>
       <button class="tab" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" data-tab="history" tabindex="-1">History</button>
       <button class="tab" role="tab" id="tab-brain" aria-controls="panel-brain" aria-selected="false" data-tab="brain" tabindex="-1">Brain Dump</button>
+      <button class="tab" role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" data-tab="settings" tabindex="-1">Settings</button>
     </nav>
 
     <!-- ===== Today ===== -->
@@ -68,6 +69,14 @@
         <div id="pondAverages"></div>
       </section>
 
+      <section class="card" aria-labelledby="streaksTitle">
+        <div class="card-head">
+          <h2 id="streaksTitle">Streaks &amp; Frog Badges</h2>
+          <span id="badgeCount" class="muted small"></span>
+        </div>
+        <div id="streaksBox"></div>
+      </section>
+
       <section id="eveningReviewCard" class="card" aria-labelledby="eveningTitle">
         <div class="card-head">
           <h2 id="eveningTitle">Evening Review</h2>
@@ -85,7 +94,7 @@
           <span id="eveningStatus" class="muted small" role="status"></span>
         </div>
       </section>
-      <p class="muted small">🐸 Ribbit! Tasks repeat every day, and each day's checklist and activity hop into History automatically. 🌿</p>
+      <p class="muted small">🐸 Ribbit! Tasks repeat every day, and each day's checklist hops into History automatically. 🌿</p>
     </section>
 
     <!-- ===== Progress Pond ===== -->
@@ -110,13 +119,15 @@
         <!-- Time -->
         <section class="card pond-card" aria-labelledby="pondTimeTitle">
           <div class="card-head">
-            <h2 id="pondTimeTitle">Log Time ⏰</h2>
+            <h2 id="pondTimeTitle">Log Day &amp; Time ⏰</h2>
             <div class="time-control-row">
+              <input type="date" id="manualDateInput" class="input" aria-label="Day for the next entry">
               <input type="time" id="manualTimeInput" class="input" aria-label="Time for the next entry">
               <button id="resetTimeBtn" class="btn small" type="button">Now</button>
             </div>
           </div>
-          <p class="muted small">Set this before logging past entries.</p>
+          <p class="muted small">Pick a day to catch up on entries you missed. The pond shows that day, and each new day starts fresh.</p>
+          <p id="pastDayNote" class="past-day-note" hidden></p>
         </section>
 
         <!-- Moods -->
@@ -140,7 +151,7 @@
         <section class="card pond-card" aria-labelledby="pondStatsTitle">
           <h2 id="pondStatsTitle">Stats Tracker 🩸🥣💉</h2>
           <div class="input-row">
-            <input type="number" id="sugarInput" class="input grow" placeholder="mg/dL" aria-label="Glucose in mg/dL">
+            <input type="number" id="sugarInput" class="input grow" placeholder="mg/dL" step="any" aria-label="Glucose in mg/dL">
             <button id="addSugarBtn" class="btn" type="button">Log Glucose</button>
           </div>
           <div class="input-row">
@@ -223,16 +234,7 @@
               <button id="clearWaterBtn" class="btn tiny ghost" type="button">Clear</button>
             </div>
           </div>
-          <div class="droplet-container">
-            <button class="drop-btn" type="button" aria-label="Glass 1">💧</button>
-            <button class="drop-btn" type="button" aria-label="Glass 2">💧</button>
-            <button class="drop-btn" type="button" aria-label="Glass 3">💧</button>
-            <button class="drop-btn" type="button" aria-label="Glass 4">💧</button>
-            <button class="drop-btn" type="button" aria-label="Glass 5">💧</button>
-            <button class="drop-btn" type="button" aria-label="Glass 6">💧</button>
-            <button class="drop-btn" type="button" aria-label="Glass 7">💧</button>
-            <button class="drop-btn" type="button" aria-label="Glass 8">💧</button>
-          </div>
+          <div class="droplet-container" aria-label="Glasses of water"></div>
         </section>
 
         <!-- Daily Hops -->
@@ -335,12 +337,96 @@
           <label><input type="checkbox" id="optHops" data-pdf-option="hops" checked /> Hops (Progress Pond)</label>
           <label><input type="checkbox" id="optBrainDump" data-pdf-option="notes" checked /> Brain Dump notes</label>
           <label><input type="checkbox" id="optPond" class="opt-pond" /> Progress Pond graph</label>
-          <label><input type="checkbox" id="optActivity" data-pdf-option="activity" /> Activity log</label>
         </div>
         <button id="downloadPdf" class="btn" type="button">Download PDF</button>
         <span id="summaryStatus" class="muted small" role="status"></span>
       </div>
+
+      <div class="card summary-card">
+        <h2>Doctor-visit PDF 🩺</h2>
+        <p class="muted small">A one-page glucose report for the day, week or month you're viewing: average, time in range, estimated A1C (GMI), time-of-day patterns, insulin and carbs, sleep, symptoms and the graph. A month of readings gives the most useful picture.</p>
+        <button id="doctorPdf" class="btn" type="button">Download doctor-visit PDF</button>
+        <span id="doctorStatus" class="muted small" role="status"></span>
+      </div>
     </section>
+
+    <!-- ===== Settings ===== -->
+    <section id="panel-settings" class="panel" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <section class="card" aria-labelledby="goalsTitle">
+        <div class="card-head">
+          <h2 id="goalsTitle">🎯 Your goals &amp; units</h2>
+          <span id="goalsStatus" class="muted small" role="status"></span>
+        </div>
+        <form id="goalsForm" class="settings-grid" autocomplete="off">
+          <label>Glucose unit
+            <select id="goalUnit" class="input"><option value="mg/dL">mg/dL</option><option value="mmol/L">mmol/L</option></select>
+          </label>
+          <label>Target range, low <span class="unit-label"></span>
+            <input id="goalLow" class="input" type="number" step="any" min="1" required />
+          </label>
+          <label>Target range, high <span class="unit-label"></span>
+            <input id="goalHigh" class="input" type="number" step="any" min="1" required />
+          </label>
+          <label>Water (glasses a day)
+            <input id="goalWater" class="input" type="number" min="1" max="16" step="1" required />
+          </label>
+          <label>Movement (minutes a day)
+            <input id="goalMovement" class="input" type="number" min="1" max="600" step="1" required />
+          </label>
+          <label>Sleep (hours a night)
+            <input id="goalSleep" class="input" type="number" min="1" max="16" step="0.5" required />
+          </label>
+          <div class="button-row full">
+            <button class="btn" type="submit">Save goals</button>
+            <button id="goalsReset" class="btn ghost" type="button">Use defaults</button>
+          </div>
+        </form>
+        <p class="muted small">Your range is used for "in range", colours, insights, streaks and PDFs. Check your targets with your care team.</p>
+      </section>
+
+      <section class="card" aria-labelledby="routinesTitle">
+        <div class="card-head">
+          <h2 id="routinesTitle">🗂️ Your routines</h2>
+          <button id="routinesReset" class="btn tiny ghost" type="button">Restore defaults</button>
+        </div>
+        <p class="muted small">Rename, add or remove categories, and choose the suggested tasks offered in the top dropdown on Today.</p>
+        <div id="routinesList"></div>
+        <form id="addRoutineForm" class="form-inline" autocomplete="off">
+          <input id="newRoutineName" class="input grow" type="text" maxlength="40" placeholder="New category, e.g. Self-care" aria-label="New category name" />
+          <button class="btn" type="submit">Add category</button>
+        </form>
+      </section>
+
+      <section class="card" aria-labelledby="remindersTitle">
+        <div class="card-head">
+          <h2 id="remindersTitle">⏰ Gentle reminders</h2>
+          <span id="notifyStatus" class="muted small"></span>
+        </div>
+        <p class="muted small">Reminders pop up while the app is open (in a tab or installed on your home screen). Browsers can't wake a closed web app, so keep it open in the background for them to show.</p>
+        <div id="remindersList"></div>
+        <form id="addReminderForm" class="form-inline" autocomplete="off">
+          <input id="newReminderTime" class="input" type="time" required aria-label="Reminder time" />
+          <input id="newReminderText" class="input grow" type="text" maxlength="80" placeholder="e.g. Check glucose 🩸" required aria-label="Reminder text" />
+          <button class="btn" type="submit">Add reminder</button>
+        </form>
+        <button id="notifyPermission" class="btn ghost small" type="button">Allow notifications</button>
+      </section>
+
+      <section class="card" aria-labelledby="backupTitle">
+        <div class="card-head">
+          <h2 id="backupTitle">💾 Backup &amp; restore</h2>
+          <span id="backupStatus" class="muted small" role="status"></span>
+        </div>
+        <p class="muted small">Everything is saved only in this browser. Download a backup now and then, and restore it on a new phone or after clearing your browser.</p>
+        <div class="button-row">
+          <button id="backupBtn" class="btn" type="button">Download backup</button>
+          <label class="btn ghost file-btn">Restore from backup<input id="restoreInput" type="file" accept=".json,application/json" hidden /></label>
+        </div>
+        <p id="lastBackup" class="muted small"></p>
+      </section>
+    </section>
+
+    <div id="toastArea" class="toast-area" aria-live="polite"></div>
 
     <footer class="emoji-banner" aria-hidden="true">🌷🐸🌿🌸🍄🪷🐸🌼🍃🌷🐸🌸</footer>
   </div>
@@ -349,8 +435,9 @@
   <script src="vendor/chart.umd.min.js"></script>
   <script src="vendor/exceljs.min.js"></script>
   <script src="vendor/FileSaver.min.js"></script>
-  <script src="app.js?v=10"></script>
-  <script src="pond.js?v=10"></script>
+  <script src="app.js?v=13"></script>
+  <script src="extras.js?v=13"></script>
+  <script src="pond.js?v=13"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('service-worker.js').catch(() => {});
