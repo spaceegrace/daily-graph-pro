@@ -175,6 +175,7 @@ function logActivity(type, task, detail) {
   getDay(dateKey()).activity.push({
     at: new Date().toISOString(),
     type,
+    taskId: task.id,
     text: task.text,
     category: task.category,
     ...(detail ? { detail } : {})
@@ -260,7 +261,13 @@ function deleteTask(id) {
   const t = state.tasks.find(x => x.id === id);
   if (!t) return;
   state.tasks = state.tasks.filter(x => x.id !== id);
-  logActivity('deleted', t);
+  // Deleting from Today removes the task from every past day too, along with its activity.
+  Object.values(state.history).forEach(day => {
+    if (!day) return;
+    if (Array.isArray(day.tasks)) day.tasks = day.tasks.filter(x => x.id !== id);
+    if (Array.isArray(day.activity)) day.activity = day.activity.filter(a => !(a.taskId === t.id || (!a.taskId && a.text === t.text && a.category === t.category)));
+  });
+  Object.keys(state.history).forEach(k => { if (!hasDayRecord(k)) delete state.history[k]; });
   commit();
 }
 
@@ -330,12 +337,31 @@ function renderBrainNotes() {
   });
 }
 
+/* ---------- Task time (like Progress Pond's time picker, time only) ---------- */
+// Follows the clock until you pick a time; "Now" goes back to following the clock.
+let taskTimeManual = false;
+function hhmm(d) { return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function syncTaskTime() {
+  const input = $('#taskTimeInput');
+  if (input && !taskTimeManual) input.value = hhmm(new Date());
+}
+function resetTaskTime() { taskTimeManual = false; syncTaskTime(); }
+// Today's date at the picked time.
+function taskTimeISO() {
+  const input = $('#taskTimeInput');
+  const now = new Date();
+  if (!taskTimeManual || !input || !/^\d{2}:\d{2}$/.test(input.value)) return now.toISOString();
+  const [hh, mm] = input.value.split(':').map(Number);
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm);
+  return at.toISOString();
+}
+
 function toggleTaskCompletion(id) {
   rolloverIfNeeded();
   const t = state.tasks.find(x => x.id === id);
   if (!t) return;
   t.completed = !t.completed;
-  t.completedAt = t.completed ? new Date().toISOString() : null;
+  t.completedAt = t.completed ? taskTimeISO() : null;
   logActivity(t.completed ? 'completed' : 'unchecked', t);
   commit();
 }
@@ -731,7 +757,7 @@ function renderTaskItem(task) {
     task.completed && task.completedAt ? h('small', { class: 'task-meta', text: formatTime(task.completedAt) }) : null,
     h('div', { class: 'task-actions' },
       h('button', { class: 'btn tiny ghost', type: 'button', text: 'Edit', onclick: () => startInlineEdit(task, li) }),
-      h('button', { class: 'btn tiny danger', type: 'button', text: 'Delete', onclick: () => { if (confirm(`Delete "${task.text}"? It stays in past history.`)) deleteTask(task.id); } }))
+      h('button', { class: 'btn tiny danger', type: 'button', text: 'Delete', onclick: () => { if (confirm(`Delete "${task.text}"? It will also be removed from past history.`)) deleteTask(task.id); } }))
   ].forEach(child => { if (child) li.append(child); });
   return li;
 }
@@ -1541,6 +1567,13 @@ function initEvents() {
 
 function init() {
   initEvents();
+  const timeInput = $('#taskTimeInput');
+  if (timeInput) {
+    timeInput.addEventListener('input', () => { taskTimeManual = !!timeInput.value; if (!timeInput.value) syncTaskTime(); });
+    $('#taskTimeNowBtn').addEventListener('click', resetTaskTime);
+    syncTaskTime();
+    setInterval(syncTaskTime, 15 * 1000);
+  }
   document.addEventListener('pond:changed', () => {
     renderPondAverages();
     if (typeof renderStreaks === 'function') renderStreaks();

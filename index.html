@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20">
+  <link rel="stylesheet" href="styles.css?v=21">
 </head>
 <body>
   <div class="app">
@@ -59,6 +59,17 @@
         <input id="globalTaskText" class="input grow" type="text" placeholder="Or type your own task..." aria-label="Task text" />
         <button type="submit" class="btn">Add task</button>
       </form>
+
+      <div class="card task-time-card">
+        <div class="card-head">
+          <h2 id="taskTimeTitle">Task Time ⏰</h2>
+          <div class="time-control-row">
+            <input type="time" id="taskTimeInput" class="input" aria-labelledby="taskTimeTitle">
+            <button id="taskTimeNowBtn" class="btn small" type="button">Now</button>
+          </div>
+        </div>
+        <p class="muted small">Ticking a task marks it done at this time. Pick an earlier time to catch up on tasks you finished before opening the app; tap Now to go back to the current time.</p>
+      </div>
 
       <main class="card">
         <div id="tasksContainer"></div>
@@ -482,11 +493,11 @@
   <script src="vendor/chart.umd.min.js"></script>
   <script src="vendor/exceljs.min.js"></script>
   <script src="vendor/FileSaver.min.js"></script>
-  <script src="app.js?v=20"></script>
-  <script src="extras.js?v=20"></script>
-  <script src="cloud-config.js?v=20"></script>
-  <script src="cloud.js?v=20"></script>
-  <script src="pond.js?v=20"></script>
+  <script src="app.js?v=21"></script>
+  <script src="extras.js?v=21"></script>
+  <script src="cloud-config.js?v=21"></script>
+  <script src="cloud.js?v=21"></script>
+  <script src="pond.js?v=21"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('service-worker.js').catch(() => {});
