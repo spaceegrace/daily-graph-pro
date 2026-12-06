@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
   <div class="app">
@@ -85,7 +85,7 @@
           <span id="eveningStatus" class="muted small" role="status"></span>
         </div>
       </section>
-      <p class="muted small">🐸 Ribbit! Tasks repeat every day, and each day's checklist and activity hop into History automatically. 🌿</p>
+      <p class="muted small">🐸 Ribbit! Tasks repeat every day, and each day's checklist hops into History automatically. 🌿</p>
     </section>
 
     <!-- ===== Progress Pond ===== -->
@@ -335,7 +335,6 @@
           <label><input type="checkbox" id="optHops" data-pdf-option="hops" checked /> Hops (Progress Pond)</label>
           <label><input type="checkbox" id="optBrainDump" data-pdf-option="notes" checked /> Brain Dump notes</label>
           <label><input type="checkbox" id="optPond" class="opt-pond" /> Progress Pond graph</label>
-          <label><input type="checkbox" id="optActivity" data-pdf-option="activity" /> Activity log</label>
         </div>
         <button id="downloadPdf" class="btn" type="button">Download PDF</button>
         <span id="summaryStatus" class="muted small" role="status"></span>
@@ -349,8 +348,8 @@
   <script src="vendor/chart.umd.min.js"></script>
   <script src="vendor/exceljs.min.js"></script>
   <script src="vendor/FileSaver.min.js"></script>
-  <script src="app.js?v=11"></script>
-  <script src="pond.js?v=11"></script>
+  <script src="app.js?v=12"></script>
+  <script src="pond.js?v=12"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('service-worker.js').catch(() => {});

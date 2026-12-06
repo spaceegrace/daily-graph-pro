@@ -49,9 +49,8 @@ Week and Month views add **🔗 Mood vs. tasks**: your average task completion o
 * **Hops:** Progress Pond hops completed in the period, plus any still open if the period includes today
 * **Brain Dump notes**
 * **Progress Pond graph:** the trend graph and a summary of glucose, carbs, insulin, water, sleep, moods, stress, energy, exercise and symptoms
-* **Activity log**
 
-Evening Review's **Export PDF** saves today's tasks, hops, activity and Brain Dump notes; tick "with Progress Pond graph" to add the graph.
+Evening Review's **Export PDF** saves today's tasks, hops and Brain Dump notes; tick "with Progress Pond graph" to add the graph.
 
 ### 🍃 Brain Dump
 A draft box that autosaves, plus a dated list of saved notes.

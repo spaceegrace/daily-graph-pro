@@ -3,7 +3,7 @@
    - Today: recurring daily checklist (resets at midnight)
    - Progress Pond: health + wellness tracker with a trend graph
      (see pond.js)
-   - History: every day's checklist + activity log is saved,
+   - History: every day's checklist is saved,
      viewable one day at a time, with optional PDF summaries
      (daily / weekly / monthly).
    ========================================================= */
@@ -1119,7 +1119,7 @@ function generatePdf(summary, opts) {
   // Stat tiles
   const t = summary.totals;
   const tiles = summary.period === 'daily'
-    ? [['Completed', `${t.completed}/${t.total}`], ['Completion', `${t.percent}%`], ['Activity entries', String(t.activityCount)]]
+    ? [['Completed', `${t.completed}/${t.total}`], ['Completion', `${t.percent}%`], ['Tasks left', String(t.total - t.completed)]]
     : [['Days tracked', String(t.daysTracked)], ['Tasks completed', `${t.completed}/${t.total}`], ['Avg completion', `${t.percent}%`], ['Perfect days', String(t.perfect)]];
   const gap = 10, tw = (CW - gap * (tiles.length - 1)) / tiles.length;
   tiles.forEach(([label, value], i) => {
@@ -1218,9 +1218,9 @@ function generatePdf(summary, opts) {
 
   // Task details
   const showTasks = !!opts.includeTasks;
-  if (showTasks || opts.includeActivity) {
+  if (showTasks) {
     summary.days.forEach(d => {
-      heading(summary.period === 'daily' ? (showTasks ? 'Checklist' : 'Activity') : `${formatLongDate(d.key)}  (${d.stats.completed}/${d.stats.total})`);
+      heading(summary.period === 'daily' ? 'Checklist' : `${formatLongDate(d.key)}  (${d.stats.completed}/${d.stats.total})`);
       if (showTasks) {
         if (!d.tasks.length) para('No tasks recorded.', 10, 'italic', MUTED);
         groupByCategory(d.tasks).forEach(([cat, list]) => {
@@ -1236,17 +1236,6 @@ function generatePdf(summary, opts) {
             y += lines.length * 13.5 + 2;
           });
           y += 4;
-        });
-      }
-      if (opts.includeActivity && d.activity.length) {
-        ensure(30);
-        setFont(10, 'bold', MUTED); doc.text('Activity log', M, y + 10); y += 15;
-        d.activity.forEach(a => {
-          setFont(9, 'normal', MUTED);
-          ensure(13);
-          doc.text(pdfText(formatTime(a.at)), M + 6, y + 9);
-          setFont(9, 'bold', TEXT); doc.text(pdfText(ACTIVITY_LABELS[a.type] || a.type), M + 62, y + 9);
-          para(a.text + (a.detail ? ` (${a.detail})` : ''), 9, 'normal', TEXT, M + 130, CW - 130);
         });
       }
     });
@@ -1313,17 +1302,16 @@ function downloadPdf(period, key, opts, status) {
 function onDownloadPdf() {
   downloadPdf(selectedPeriod(), viewedDay, {
     includeTasks: $('#optTasks').checked,
-    includeActivity: $('#optActivity').checked,
     includeNotes: $('#optBrainDump').checked,
     includeHops: $('#optHops').checked,
     includePond: $('#optPond').checked
   }, $('#summaryStatus'));
 }
 
-// Evening Review "Export PDF": today's tasks, hops, activity and brain dump notes (+ graph if chosen).
+// Evening Review "Export PDF": today's tasks, hops and brain dump notes (+ graph if chosen).
 function onExportToday() {
   snapshotInto(dateKey());
-  downloadPdf('daily', dateKey(), { includeTasks: true, includeHops: true, includeActivity: true, includeNotes: true, includePond: $('#optPondEvening').checked }, $('#eveningStatus'));
+  downloadPdf('daily', dateKey(), { includeTasks: true, includeHops: true, includeNotes: true, includePond: $('#optPondEvening').checked }, $('#eveningStatus'));
 }
 
 /* ---------- Tabs ---------- */
