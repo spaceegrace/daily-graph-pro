@@ -4,5 +4,5 @@
    which Google Cloud project is asking. Leave it empty to paste it in the
    app's Settings tab instead (that copy is saved on each device separately). */
 window.CLOUD_CONFIG = {
-  googleClientId: ""
+  googleClientId: "168419761493-8e411str5695lf1d1kkq6nejnp1fs22r.apps.googleusercontent.com"
 };
