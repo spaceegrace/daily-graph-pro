@@ -29,7 +29,7 @@ Which sections are open is remembered. Glucose also shows 🌅 morning · ☀️
 
 ### 🪷 Progress Pond
 * **Pond Trends graph** (Chart.js): glucose, carbs, insulin, water, mood, stress, energy, sleep hours and quality, and exercise. Axes only appear for data you've logged.
-* **Sleep** shows as a bar reaching back from when you logged it (waking up) to when the sleep began, at the height of the hours slept. A sleep that began before the first day shown starts at the left edge with a small arrow. Sleep points aren't joined to each other. The x-axis is the list of logged times, so bar lengths are most accurate when there are readings through the day (for example from a CGM).
+* **Sleep** shows as a bar reaching back from when you logged it (waking up) to when the sleep began, at the height of the hours slept. A sleep that began before the first day shown starts at the left edge with a small arrow. Sleep points aren't joined to each other, and **sleep quality** is a small notch at its score, not joined either. The x-axis is the list of logged times, so bar lengths are most accurate when there are readings through the day (for example from a CGM).
 * Average, high, low and stability score, plus **Gentle Pattern Insights**
 * **Log Day & Time**: pick an earlier day and time to catch up on entries you missed. The whole tab (graph, stats, insights, droplets, hop progress and Achievements) shows the chosen day, and each new day starts fresh. Open hops carry over until done. **Now** jumps back to today.
 * Mood emojis, stats tracker (glucose in mg/dL or mmol/L), sleep, stress and energy, symptoms, exercise, hydration droplets for your daily water goal

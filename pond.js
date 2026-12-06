@@ -2106,9 +2106,13 @@ function renderInsightPanel() {
                 }),
                 borderColor: "#a855f7",
                 backgroundColor: "#a855f7",
+                // Not joined to each other: each one is a small notch at its quality score.
                 showLine: false,
-                pointStyle: "rectRounded",
-                pointRadius: 7,
+                pointStyle: "line",
+                pointRadius: 9,
+                pointHoverRadius: 11,
+                pointBorderWidth: 4,
+                pointHoverBorderWidth: 5,
                 yAxisID: "yMood"
             });
         }
