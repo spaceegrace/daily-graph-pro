@@ -385,7 +385,10 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 }
 .insight-box li::before { content: "🌿"; position: absolute; left: 10px; top: 8px; }
 
-.time-control-row { display: flex; align-items: center; gap: 8px; }
+.time-control-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 100%; }
+/* Let the date and time boxes shrink so the row fits narrow phones instead of widening the page. */
+.time-control-row .input { min-width: 0; flex: 1 1 140px; }
+.time-control-row .btn { flex: 0 0 auto; }
 .input-row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
 .input-row .input.grow { min-width: 0; }
 .full-width { width: 100%; }
@@ -522,7 +525,7 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 .cloud-pass { margin-top: 10px; }
 .cloud-pass summary { cursor: pointer; font-weight: 700; color: var(--muted); }
 #cloudPassOn { flex-wrap: wrap; }
-#cloudSignIn { margin: 6px 0; }
+#cloudSignIn { margin: 6px 0; max-width: 100%; white-space: normal; }
 @media (max-width: 700px) {
   .header-actions { flex-direction: column; align-items: flex-end; }
 }
