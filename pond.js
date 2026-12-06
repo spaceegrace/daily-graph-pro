@@ -1267,6 +1267,138 @@ function renderInsightPanel() {
         if (pondChart) pondChart.destroy();
         applyChartTheme(isDarkMode());
         pondChart = new Chart(canvas.getContext("2d"), buildChartConfig(V(), false));
+        enableChartZoom(canvas);
+    }
+
+    /* ---------- Graph zoom ----------
+       The page itself can't be zoomed (see index.html / styles.css), but the graphs can:
+       pinch (or Ctrl + scroll / trackpad pinch) zooms the time axis, one finger or the
+       mouse drags sideways when zoomed in, and double-tap or "Reset zoom" goes back.
+       One finger up and down still scrolls the page. Listeners go on the canvas once;
+       they act on whichever chart is drawn in it now (charts are redrawn often). */
+    function enableChartZoom(canvas) {
+        var holder = canvas.parentElement;
+        if (!holder || canvas.dataset.zoomReady) {
+            var existing = holder && holder.nextElementSibling;
+            if (existing && !existing.classList.contains("zoom-reset")) existing = null;
+            if (existing) existing.hidden = true; // a fresh chart starts zoomed out
+            return;
+        }
+        canvas.dataset.zoomReady = "1";
+
+        var resetBtn = document.createElement("button");
+        resetBtn.type = "button";
+        resetBtn.className = "zoom-reset";
+        resetBtn.textContent = "Reset zoom";
+        resetBtn.hidden = true;
+        holder.insertAdjacentElement("afterend", resetBtn);
+
+        function chart() { return Chart.getChart(canvas); }
+        function count(c) { return (c.options.scales.x.labels || []).length; }
+        function view(c) {
+            var n = count(c), x = c.options.scales.x;
+            return { lo: typeof x.min === "number" ? x.min : 0, hi: typeof x.max === "number" ? x.max : n - 1, n: n };
+        }
+        function setView(c, lo, hi) {
+            var n = count(c);
+            var span = Math.max(1, Math.min(n - 1, hi - lo));
+            lo = Math.max(0, Math.min(n - 1 - span, lo));
+            lo = Math.round(lo);
+            hi = Math.round(lo + span);
+            var zoomed = lo > 0 || hi < n - 1;
+            c.options.scales.x.min = zoomed ? lo : undefined;
+            c.options.scales.x.max = zoomed ? hi : undefined;
+            c.update("none");
+            resetBtn.hidden = !zoomed;
+        }
+        function reset() {
+            var c = chart();
+            if (!c) return;
+            c.options.scales.x.min = undefined;
+            c.options.scales.x.max = undefined;
+            c.update("none");
+            resetBtn.hidden = true;
+        }
+        // Zoom by `factor` (>1 = in) around a point at fraction f across the plot.
+        function zoomAt(c, start, f, factor) {
+            if (start.n < 3) return;
+            var span0 = start.hi - start.lo;
+            var span = Math.max(1, Math.min(start.n - 1, span0 / factor));
+            var center = start.lo + f * span0;
+            setView(c, center - f * span, center - f * span + span);
+        }
+        function fractionAt(c, clientX) {
+            var r = canvas.getBoundingClientRect(), a = c.chartArea;
+            return Math.max(0, Math.min(1, (clientX - r.left - a.left) / Math.max(1, a.right - a.left)));
+        }
+        resetBtn.addEventListener("click", reset);
+
+        // Touch: two fingers pinch, one finger drags sideways when zoomed, double-tap resets.
+        var pinch = null, drag = null, lastTap = 0;
+        canvas.addEventListener("touchstart", function (e) {
+            var c = chart();
+            if (!c) return;
+            if (e.touches.length === 2) {
+                var a = e.touches[0], b = e.touches[1];
+                pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, f: fractionAt(c, (a.clientX + b.clientX) / 2), start: view(c) };
+                drag = null;
+                e.preventDefault();
+            } else if (e.touches.length === 1) {
+                drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, start: view(c), moving: false };
+            }
+        }, { passive: false });
+        canvas.addEventListener("touchmove", function (e) {
+            var c = chart();
+            if (!c) return;
+            if (pinch && e.touches.length === 2) {
+                var a = e.touches[0], b = e.touches[1];
+                zoomAt(c, pinch.start, pinch.f, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch.d);
+                e.preventDefault();
+            } else if (drag && e.touches.length === 1) {
+                var dx = e.touches[0].clientX - drag.x, dy = e.touches[0].clientY - drag.y;
+                var zoomed = drag.start.lo > 0 || drag.start.hi < drag.start.n - 1;
+                if (!drag.moving && zoomed && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) drag.moving = true;
+                if (drag.moving) {
+                    var perIndex = (c.chartArea.right - c.chartArea.left) / Math.max(1, drag.start.hi - drag.start.lo);
+                    var shift = -dx / perIndex;
+                    setView(c, drag.start.lo + shift, drag.start.hi + shift);
+                    e.preventDefault();
+                }
+            }
+        }, { passive: false });
+        canvas.addEventListener("touchend", function (e) {
+            if (e.touches.length < 2) pinch = null;
+            if (e.touches.length === 0) {
+                var wasDrag = drag && drag.moving;
+                drag = null;
+                var now = Date.now();
+                if (!wasDrag && e.changedTouches.length === 1 && now - lastTap < 300) { reset(); lastTap = 0; }
+                else lastTap = now;
+            }
+        });
+
+        // Mouse / trackpad: Ctrl + scroll or trackpad pinch zooms, drag pans, double-click resets.
+        canvas.addEventListener("wheel", function (e) {
+            if (!e.ctrlKey) return; // plain scrolling keeps scrolling the page
+            var c = chart();
+            if (!c) return;
+            e.preventDefault();
+            zoomAt(c, view(c), fractionAt(c, e.clientX), Math.exp(-e.deltaY * 0.01));
+        }, { passive: false });
+        var mouse = null;
+        canvas.addEventListener("mousedown", function (e) {
+            var c = chart();
+            if (c) mouse = { x: e.clientX, start: view(c) };
+        });
+        window.addEventListener("mousemove", function (e) {
+            var c = mouse && chart();
+            if (!c || (mouse.start.lo === 0 && mouse.start.hi === mouse.start.n - 1)) return;
+            var perIndex = (c.chartArea.right - c.chartArea.left) / Math.max(1, mouse.start.hi - mouse.start.lo);
+            var shift = -(e.clientX - mouse.x) / perIndex;
+            setView(c, mouse.start.lo + shift, mouse.start.hi + shift);
+        });
+        window.addEventListener("mouseup", function () { mouse = null; });
+        canvas.addEventListener("dblclick", reset);
     }
 
     /* ---------- Day helpers (used for the PDF report) ---------- */
@@ -1652,7 +1784,9 @@ function renderInsightPanel() {
         var hasData = logs.taskLog.length || TRACKER_LOGS.some(function (name) { return logs[name].length; });
         if (!hasData) return null;
         applyChartTheme(isDarkMode());
-        return new Chart(canvas.getContext("2d"), buildChartConfig(logs, startKey !== endKey));
+        var chart = new Chart(canvas.getContext("2d"), buildChartConfig(logs, startKey !== endKey));
+        enableChartZoom(canvas);
+        return chart;
     }
 
     // Graph image + plain-text summary of the Progress Pond data for a date range (for the PDF).

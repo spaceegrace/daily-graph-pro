@@ -578,3 +578,24 @@ body { padding-bottom: calc(var(--tabbar-h) + 28px + env(safe-area-inset-bottom,
   .tabs .tab { font-size: .68rem; min-height: 50px; }
   .tabs .tab::before { font-size: 1.2rem; }
 }
+
+/* History: delete one task */
+.btn-x {
+  margin-left: auto; flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%;
+  border: 2px solid var(--border); background: var(--card); color: var(--muted);
+  font: inherit; font-size: 1rem; font-weight: 900; line-height: 1; cursor: pointer; align-self: center;
+}
+.btn-x:hover { border-color: var(--danger); color: var(--danger); }
+.btn-x:focus-visible { outline: 3px solid var(--leaf); outline-offset: 2px; }
+
+/* =========================================================
+   No page zoom (pinch or double-tap); only the graphs zoom
+   ========================================================= */
+html, body { touch-action: pan-x pan-y; }
+.chart-container canvas { touch-action: pan-y; }
+.zoom-reset {
+  display: block; margin: 8px auto 0;
+  background: var(--accent); color: var(--on-accent); border: none; border-radius: 999px;
+  padding: 5px 12px; font: inherit; font-size: .8rem; font-weight: 800; cursor: pointer; box-shadow: var(--shadow);
+}
+.chart-hint { margin: 6px 0 0; text-align: center; }

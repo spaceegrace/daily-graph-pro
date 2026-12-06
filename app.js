@@ -261,32 +261,48 @@ function deleteTask(id) {
   const t = state.tasks.find(x => x.id === id);
   if (!t) return;
   state.tasks = state.tasks.filter(x => x.id !== id);
-  // Deleting from Today removes the task from every past day too, along with its activity.
-  Object.values(state.history).forEach(day => {
-    if (!day) return;
-    if (Array.isArray(day.tasks)) day.tasks = day.tasks.filter(x => x.id !== id);
-    if (Array.isArray(day.activity)) day.activity = day.activity.filter(a => !(a.taskId === t.id || (!a.taskId && a.text === t.text && a.category === t.category)));
-  });
-  Object.keys(state.history).forEach(k => { if (!hasDayRecord(k)) delete state.history[k]; });
+  purgeFromHistory([t]);
   commit();
 }
 
-// Evening Review: delete every task completed today (they stay in History).
+// Removes tasks from every day of History (and so from the graphs), along with their activity.
+// Matches by id; activity from older versions has no id, so it's matched by name and category.
+function purgeFromHistory(tasks) {
+  const ids = new Set(tasks.map(t => t.id));
+  const matches = a => ids.has(a.taskId) || (!a.taskId && tasks.some(t => a.text === t.text && a.category === t.category));
+  Object.values(state.history).forEach(day => {
+    if (!day) return;
+    if (Array.isArray(day.tasks)) day.tasks = day.tasks.filter(x => !ids.has(x.id));
+    if (Array.isArray(day.activity)) day.activity = day.activity.filter(a => !matches(a));
+  });
+  Object.keys(state.history).forEach(k => { if (!hasDayRecord(k)) delete state.history[k]; });
+}
+
+// History tab: delete one task from History (every day it appears), and from Today if it's still there.
+function deleteFromHistory(task) {
+  rolloverIfNeeded();
+  state.tasks = state.tasks.filter(x => x.id !== task.id);
+  purgeFromHistory([task]);
+  commit();
+}
+
+// Evening Review: delete every task completed today (also removed from History).
 function deleteCompletedToday() {
   rolloverIfNeeded();
   const done = state.tasks.filter(t => t.completed);
   if (!done.length) return;
-  done.forEach(t => logActivity('deleted', t));
   state.tasks = state.tasks.filter(t => !t.completed);
+  purgeFromHistory(done);
   commit();
 }
 
-// Evening Review: delete all tasks (past History is kept).
+// Evening Review: delete all tasks (also removed from History).
 function clearAllTasks() {
   rolloverIfNeeded();
   if (!state.tasks.length) return;
-  state.tasks.forEach(t => logActivity('deleted', t));
+  const all = state.tasks;
   state.tasks = [];
+  purgeFromHistory(all);
   commit();
 }
 
@@ -903,7 +919,10 @@ function renderHistoryDay(box) {
             h('span', { class: 'mark', 'aria-hidden': 'true', text: t.completed ? '✓' : '○' }),
             h('span', { class: 'sr-only', text: t.completed ? 'Done: ' : 'Not done: ' }),
             h('span', { text: t.text }),
-            t.completed && t.completedAt ? h('small', { class: 'muted', text: formatTime(t.completedAt) }) : null))));
+            t.completed && t.completedAt ? h('small', { class: 'muted', text: formatTime(t.completedAt) }) : null,
+            h('button', { class: 'btn-x', type: 'button', text: '×', title: 'Delete from history', 'aria-label': `Delete "${t.text}" from history`, onclick: () => {
+              if (confirm(`Delete "${t.text}" from history? It's removed from every day it appears on (and from Today, if it's there).`)) deleteFromHistory(t);
+            } })))));
     });
     box.append(tasksCol);
   }
@@ -1007,6 +1026,7 @@ function renderPondSection(start, end) {
   if (sum.hasData) {
     const canvas = h('canvas', { role: 'img', 'aria-label': 'Progress Pond trends for this period' });
     section.append(h('div', { class: 'chart-container' }, canvas),
+      h('p', { class: 'muted small chart-hint', text: '🔍 Pinch the graph to zoom in, drag sideways to move, double-tap to reset.' }),
       h('ul', { class: 'pond-summary' }, sum.lines.map(line => h('li', { text: line }))));
     // Draw once the canvas is in the page so it gets its real size.
     requestAnimationFrame(() => {
@@ -1537,11 +1557,11 @@ function initEvents() {
   $('#resetDayBtn').addEventListener('click', () => {
     moreMenu.open = false;
     const n = state.tasks.filter(t => t.completed).length;
-    if (n && confirm(`Delete the ${n} task${n === 1 ? '' : 's'} completed today? They stay recorded in History.`)) deleteCompletedToday();
+    if (n && confirm(`Delete the ${n} task${n === 1 ? '' : 's'} completed today? They will also be removed from History.`)) deleteCompletedToday();
   });
   $('#clearAllBtn').addEventListener('click', () => {
     moreMenu.open = false;
-    if (state.tasks.length && confirm(`Delete all ${state.tasks.length} tasks? Past History is kept.`)) clearAllTasks();
+    if (state.tasks.length && confirm(`Delete all ${state.tasks.length} tasks? They will also be removed from History.`)) clearAllTasks();
   });
 
   const dark = $('#darkModeToggle');
@@ -1585,5 +1605,5 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 
 window.DailyChecklistHub = {
   get state() { return state; },
-  addTask, editTask, deleteTask, toggleTaskCompletion, buildSummary, renderAll, categories
+  addTask, editTask, deleteTask, deleteFromHistory, toggleTaskCompletion, buildSummary, renderAll, categories
 };
