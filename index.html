@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="styles.css?v=26">
+  <link rel="stylesheet" href="styles.css?v=27">
 </head>
 <body>
   <div class="app">
@@ -170,6 +170,7 @@
         <!-- Stats -->
         <section class="card pond-card" aria-labelledby="pondStatsTitle">
           <h2 id="pondStatsTitle">Stats Tracker 🩸🥣💉</h2>
+          <p id="cgmNow" class="cgm-now" role="status" hidden></p>
           <div class="input-row">
             <input type="number" id="sugarInput" class="input grow" placeholder="mg/dL" step="any" aria-label="Glucose in mg/dL">
             <button id="addSugarBtn" class="btn" type="button">Log Glucose</button>
@@ -404,6 +405,34 @@
         <p class="muted small">Your range is used for "in range", colours, insights, streaks and PDFs. Check your targets with your care team.</p>
       </section>
 
+      <section id="nsCard" class="card" aria-labelledby="nsTitle">
+        <div class="card-head">
+          <h2 id="nsTitle">📡 CGM from Nightscout</h2>
+        </div>
+        <p class="muted small">Brings your Dexcom (or other CGM) readings from your own Nightscout site onto the Progress Pond graph, stats, insights and PDFs, updating every 5 minutes while the app is open.</p>
+        <form id="nsForm" class="settings-grid" autocomplete="off">
+          <label class="full">Nightscout address
+            <input id="nsUrl" class="input" type="text" inputmode="url" spellcheck="false" autocapitalize="off" placeholder="https://yourname.mooo.com" />
+          </label>
+          <label class="full">Read-only access token
+            <input id="nsToken" class="input" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="e.g. dailychecklist-1a2b3c4d5e6f7a8b" />
+          </label>
+          <div class="button-row full">
+            <button class="btn" type="submit">Connect</button>
+          </div>
+          <p class="muted small full">Make the token in Nightscout: menu ☰ › Admin Tools › Subjects › Add new Subject, role <strong>readable</strong>, then copy its access token. Never use your API_SECRET here. The address and token stay on this device only (not in Drive sync), so connect each device once.</p>
+        </form>
+        <div id="nsConnected" hidden>
+          <p>Connected to <strong id="nsSite"></strong></p>
+          <div class="button-row">
+            <button id="nsSyncNow" class="btn" type="button">Check now</button>
+            <button id="nsDisconnect" class="btn ghost" type="button">Disconnect</button>
+          </div>
+        </div>
+        <p id="nsStatus" class="muted small cloud-status" role="status"></p>
+        <p class="muted small">For viewing only: keep using your CGM app for alarms and treatment decisions.</p>
+      </section>
+
       <section class="card" aria-labelledby="routinesTitle">
         <div class="card-head">
           <h2 id="routinesTitle">🗂️ Your routines</h2>
@@ -494,11 +523,12 @@
   <script src="vendor/chart.umd.min.js"></script>
   <script src="vendor/exceljs.min.js"></script>
   <script src="vendor/FileSaver.min.js"></script>
-  <script src="app.js?v=26"></script>
-  <script src="extras.js?v=26"></script>
-  <script src="cloud-config.js?v=26"></script>
-  <script src="cloud.js?v=26"></script>
-  <script src="pond.js?v=26"></script>
+  <script src="app.js?v=27"></script>
+  <script src="extras.js?v=27"></script>
+  <script src="cloud-config.js?v=27"></script>
+  <script src="cloud.js?v=27"></script>
+  <script src="nightscout.js?v=27"></script>
+  <script src="pond.js?v=27"></script>
   <script>
     // iOS Safari ignores user-scalable=no: block its page pinch-zoom (graphs handle their own).
     document.addEventListener('gesturestart', e => { e.preventDefault(); }, { passive: false });

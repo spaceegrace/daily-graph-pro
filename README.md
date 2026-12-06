@@ -63,6 +63,7 @@ A draft box that autosaves, plus a dated list of saved notes.
 * **🎯 Goals & units:** glucose unit (mg/dL or mmol/L), target range, water glasses, movement minutes and sleep hours. These drive "in range", colours, insights, droplets, streaks, Mood vs. tasks and PDFs.
 * **🗂️ Your routines:** rename, reorder, add or delete categories, and edit the suggested tasks in the top dropdown.
 * **⏰ Gentle reminders:** daily reminders at set times, shown as a notification (if allowed) and in the app. Browsers can't wake a closed web app, so reminders only appear while the app is open (a background tab or the installed app is fine), within 15 minutes of the time.
+* **📡 CGM from Nightscout:** connect your own Nightscout site to bring your CGM (e.g. Dexcom) readings onto the Progress Pond (see below).
 * **☁️ Cloud sync (Google Drive):** keeps your data in a private app folder in your own Google Drive and syncs every device you sign in on (see below).
 * **💾 Backup & restore:** download everything as one JSON file, and restore it on another device or browser.
 
@@ -72,16 +73,30 @@ A draft box that autosaves, plus a dated list of saved notes.
 
 ## 💾 Data
 
-Everything stays in your browser's `localStorage`. Nothing is sent anywhere unless you turn on **Cloud sync**, which sends it only to your own Google Drive.
+Everything stays in your browser's `localStorage`. Nothing is sent anywhere unless you turn on **Cloud sync**, which sends it only to your own Google Drive. If you connect **Nightscout**, the app only reads from your Nightscout site; it never writes to it.
 
 | Key | Holds |
 | --- | --- |
 | `dailyChecklistData` | checklist, history, brain dump, settings |
 | `ProgressPond_V25` | Progress Pond logs and hops |
 | `ProgressPond_lastQuote` | which quote was shown last |
+| `NightscoutCGM_V1` | your Nightscout address, read-only token and the last 90 days of CGM readings (this device only, never synced) |
 | `cloudSync`, `cloudSync_base` | this device's sync settings and the last synced copy (never uploaded) |
 
 These are the same keys the two original apps used. If this app is hosted on the same site as the old ones (for example the same `username.github.io` GitHub Pages domain), existing data shows up automatically.
+
+## 📡 CGM readings from Nightscout
+
+If you run [Nightscout](https://nightscout.github.io/) (for example with Dexcom Share), the app can show your CGM readings on the Progress Pond graph, and count them in its stats, averages, time in range, insights, streaks and PDFs, alongside what you log by hand.
+
+1. In your Nightscout, add `cors` to the `ENABLE` setting and restart it, so the app may read from it in the browser.
+2. Make a **read-only** token: Nightscout menu ☰ → **Admin Tools** → **Subjects** → **Add new Subject**, name it (e.g. *daily checklist*), role **readable**, **Save**, then copy its **access token** (like `dailychecklist-1a2b3c4d5e6f7a8b`). Never use your `API_SECRET` in the app.
+3. In the app: **Settings → 📡 CGM from Nightscout**, enter your address (e.g. `geacgm.mooo.com`) and the token, tap **Connect**.
+
+* It reads the last 14 days on first connect, then new readings when the app opens, when you come back to it, and every 5 minutes while it's open. The last 90 days are kept on the device.
+* The latest reading and trend arrow show in **Progress Pond → Stats Tracker**. On the graph, CGM readings are small dots; glucose you log yourself stays a bigger point. Over several days the History graph shows one CGM reading per 30 minutes (stats still use every reading). CGM readings aren't listed one by one in the day's entries.
+* The address, token and readings stay on each device and aren't part of Google Drive sync, so connect each device once. **Disconnect** removes them from that device.
+* For viewing only: keep using your CGM app for alarms and treatment decisions.
 
 ## ☁️ Cloud sync with Google Drive
 
@@ -115,6 +130,7 @@ Sign-in needs the app open from a web address (GitHub Pages or `localhost`), not
 * `app.js`: Today, History, Brain Dump, tabs, dark mode, PDF export
 * `extras.js`: Settings (goals, routines, reminders, backup), streaks, doctor-visit PDF
 * `cloud.js`, `cloud-config.js`: Google Drive sync (sign-in, merge, optional encryption) and its client ID
+* `nightscout.js`: reads CGM readings from your Nightscout (read-only token) for the Progress Pond
 * `pond.js`: the Progress Pond tab, quotes, graph and Excel export
 * `vendor/`: libraries bundled locally so everything works offline: [jsPDF](https://github.com/parallax/jsPDF) 2.5.2, [Chart.js](https://www.chartjs.org/) 4.5.1, [ExcelJS](https://github.com/exceljs/exceljs) 4.4.0, [FileSaver.js](https://github.com/eligrey/FileSaver.js) 2.0.5 (all MIT; licenses included)
 * `manifest.json`, `service-worker.js`, `frogicon.png`: installable PWA with offline support
