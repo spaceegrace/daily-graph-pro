@@ -1952,6 +1952,32 @@ function renderInsightPanel() {
         var sortedExercise = sortFn(logs.exerciseLog);
         var sortedTasks = sortFn(logs.taskLog);
 
+        // Each sleep entry is drawn as a bar reaching back from when it was logged (waking up)
+        // to when the sleep began. The graph only shows the days in view, so a sleep that began
+        // the night before starts at the left edge (midnight of the first day shown).
+        var firstDay = null;
+        TRACKER_LOGS.concat(["taskLog"]).forEach(function (name) {
+            (logs[name] || []).forEach(function (e) {
+                var k = entryDayKey(e);
+                if (k && (!firstDay || k < firstDay)) firstDay = k;
+            });
+        });
+        var rangeStartMs = firstDay ? entryMs({ day: firstDay, fullDate: firstDay + " @ 00:00" }) : 0;
+        var sleepStarts = [];
+        var sleepSpans = sortedSleep.map(function (sl) {
+            var end = entryMs(sl);
+            var hours = Number(sl.sleepHours || sl.val) || 0;
+            var start = Math.max(rangeStartMs, end - hours * 3600000);
+            var startDate = new Date(start);
+            var startDay = startDate.getFullYear() + "-" + String(startDate.getMonth() + 1).padStart(2, "0") + "-" + String(startDate.getDate()).padStart(2, "0");
+            var startEntry = {
+                day: startDay,
+                fullDate: startDay + " @ " + String(startDate.getHours()).padStart(2, "0") + ":" + String(startDate.getMinutes()).padStart(2, "0")
+            };
+            sleepStarts.push(startEntry);
+            return { startMs: start, endMs: end, clipped: end - hours * 3600000 < rangeStartMs };
+        });
+
         var allEntries = []
             .concat(sortedSugar)
             .concat(sortedMood)
@@ -1963,16 +1989,19 @@ function renderInsightPanel() {
             .concat(sortedEnergy)
             .concat(sortedExercise)
             .concat(sortedTasks)
+            .concat(sleepStarts) // so the x-axis reaches back to when each sleep began
             .sort(compareFn);
 
         var labels = [];
         var labelSeen = {};
+        var labelTimes = []; // the time of each label, so the sleep bars can be placed between labels
 
         allEntries.forEach(function (entry) {
             var t = labelOf(entry);
             if (!labelSeen[t]) {
                 labelSeen[t] = true;
                 labels.push(t);
+                labelTimes.push(entryMs(entry));
             }
         });
 
@@ -2062,7 +2091,9 @@ function renderInsightPanel() {
                 }),
                 borderColor: "#6366f1",
                 backgroundColor: "#6366f1",
-                tension: 0.3,
+                showLine: false,
+                sleepSpans: sleepSpans,
+                labelTimes: labelTimes,
                 pointStyle: "circle",
                 pointRadius: 7,
                 yAxisID: "ySleep"
@@ -2075,7 +2106,7 @@ function renderInsightPanel() {
                 }),
                 borderColor: "#a855f7",
                 backgroundColor: "#a855f7",
-                tension: 0.3,
+                showLine: false,
                 pointStyle: "rectRounded",
                 pointRadius: 7,
                 yAxisID: "yMood"
@@ -2271,6 +2302,12 @@ function renderInsightPanel() {
                         callbacks: {
                             label: function (ctx) {
                                 if (ctx.dataset.isTask) return "Done: " + ctx.raw.text + " (" + ctx.dataset.label.replace("\u2705 ", "") + ")";
+                                if (ctx.dataset.sleepSpans) {
+                                    var span = ctx.dataset.sleepSpans[ctx.dataIndex];
+                                    var from = span && new Date(span.endMs - Number(ctx.raw.y) * 3600000);
+                                    return "Sleep: " + ctx.formattedValue + " hrs" + (from ? " (from " +
+                                        String(from.getHours()).padStart(2, "0") + ":" + String(from.getMinutes()).padStart(2, "0") + ")" : "");
+                                }
                                 return ctx.dataset.label + ": " + ctx.formattedValue;
                             }
                         }
@@ -2278,6 +2315,74 @@ function renderInsightPanel() {
                 }
             }
         };
+    }
+
+    // The time of an entry (its day and logged time), in milliseconds.
+    function entryMs(entry) {
+        var p = entryDayKey(entry).split("-").map(Number);
+        var t = getTime(entry.fullDate).split(":").map(Number);
+        return new Date(p[0], (p[1] || 1) - 1, p[2] || 1, t[0] || 0, t[1] || 0).getTime();
+    }
+
+    // Draws each sleep entry as a bar from when the sleep began to when it was logged.
+    // The x-axis is a list of logged times, so a time between two labels is placed in proportion.
+    if (typeof Chart !== "undefined") {
+        Chart.register({
+            id: "sleepSpans",
+            beforeDatasetsDraw: function (chart) {
+                var x = chart.scales.x;
+                var area = chart.chartArea;
+                if (!x || !area) return;
+                chart.data.datasets.forEach(function (ds, di) {
+                    if (!ds.sleepSpans || !chart.isDatasetVisible(di)) return;
+                    var times = ds.labelTimes || [];
+                    var meta = chart.getDatasetMeta(di);
+                    function xOf(ms) {
+                        if (!times.length) return area.left;
+                        if (ms <= times[0]) return x.getPixelForValue(0);
+                        for (var i = 1; i < times.length; i++) {
+                            if (ms <= times[i]) {
+                                var a = x.getPixelForValue(i - 1), b = x.getPixelForValue(i);
+                                var f = times[i] === times[i - 1] ? 1 : (ms - times[i - 1]) / (times[i] - times[i - 1]);
+                                return a + (b - a) * f;
+                            }
+                        }
+                        return x.getPixelForValue(times.length - 1);
+                    }
+                    var ctx = chart.ctx;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(area.left, area.top, area.right - area.left, area.bottom - area.top);
+                    ctx.clip();
+                    ctx.lineCap = "round";
+                    ctx.strokeStyle = ds.borderColor;
+                    ctx.globalAlpha = 0.45;
+                    ctx.lineWidth = Math.max(6, (ds.pointRadius || 7) * 1.2);
+                    ds.sleepSpans.forEach(function (span, i) {
+                        var el = meta.data[i];
+                        if (!el) return;
+                        var x0 = xOf(span.startMs), x1 = el.x;
+                        ctx.beginPath();
+                        ctx.moveTo(x0, el.y);
+                        ctx.lineTo(x1, el.y);
+                        ctx.stroke();
+                        if (span.clipped) {
+                            // The sleep began before the first day shown: a small arrow at the left edge.
+                            ctx.globalAlpha = 0.8;
+                            ctx.fillStyle = ds.borderColor;
+                            ctx.beginPath();
+                            ctx.moveTo(x0 - 4, el.y);
+                            ctx.lineTo(x0 + 6, el.y - 7);
+                            ctx.lineTo(x0 + 6, el.y + 7);
+                            ctx.closePath();
+                            ctx.fill();
+                            ctx.globalAlpha = 0.45;
+                        }
+                    });
+                    ctx.restore();
+                });
+            }
+        });
     }
 
     // Chart.js works out where a finger touched without allowing for the graph's zoom
