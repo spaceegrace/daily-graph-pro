@@ -109,6 +109,22 @@ Google needs a free "client ID" that says which project is asking for sign-in. Y
 
 Sign-in needs the app open from a web address (GitHub Pages or `localhost`), not by double-clicking `index.html`. Allow pop-ups for the site if the sign-in window doesn't open.
 
+## 🥗 Meal Pond (sibling app, `meals/`)
+
+A separate, meal-plan-first app for someone who doesn't have diabetes and just wants to plan meals, see their carbs and log exercise. It lives in `meals/` and opens at `/meals/` (for example `https://spaceegrace.github.io/daily-graph-pro/meals/`). It installs as its own app and keeps its own data (`MealPond_V1`), so it never touches the Daily Hub's data.
+
+* **🌱 Today:** the day's planned meals grouped by Breakfast / Lunch / Dinner / Snack. Tick what you ate, tap the grams to adjust a portion, or add an unplanned extra. Bars show carbs eaten against your daily target (a tick marks what you planned) and movement minutes against your goal. Log exercise by activity, minutes and intensity. ‹ › and the date picker let you catch up on earlier days.
+* **📅 Plan:** a week of day cards. Add meals to each slot from your library or as a quick one-off, and see planned carbs against your target for each day.
+  * **🎲 Fill empty slots** picks library meals for empty slots from today onwards, aiming for each meal's share of your carb target and avoiding repeats.
+  * **📋 Copy last week**, **💾 Save week as plan** (e.g. "Busy week") and **Use plan** to reuse it.
+  * **Clear week** removes planned meals. Meals already ticked as eaten always stay.
+* **🥗 Meals:** your meal library (22 starter meals with rough carb estimates), each with an emoji, usual slot, carbs, ingredients and notes. Editing a meal updates future planned copies.
+* **🛒 Groceries:** the week's shopping list, built from the ingredients of every planned meal (×3 = used by three meals). Add extra items, tick things off, copy the list.
+* **📈 Trends:** 7 / 30 / 90-day graph of carbs eaten, carbs planned, your target and movement minutes. Shows averages, goal days and how much of your plan you followed, plus gentle insights: carbs on active vs lighter days, which meal most often goes off-plan, when unplanned extras happen, your most active weekday and favourite movement. Also lists your most-eaten meals.
+* **⚙️ Settings:** daily carb target, movement goal, week start day, the carb split per meal used by 🎲, backup / restore, erase.
+
+It reuses `../styles.css` (with a green theme on top) and `../vendor/chart.umd.min.js`. Dark mode starts out matching the Daily Hub's setting.
+
 ## 📁 Files
 
 * `index.html`, `styles.css`: page and theme
@@ -118,6 +134,7 @@ Sign-in needs the app open from a web address (GitHub Pages or `localhost`), not
 * `pond.js`: the Progress Pond tab, quotes, graph and Excel export
 * `vendor/`: libraries bundled locally so everything works offline: [jsPDF](https://github.com/parallax/jsPDF) 2.5.2, [Chart.js](https://www.chartjs.org/) 4.5.1, [ExcelJS](https://github.com/exceljs/exceljs) 4.4.0, [FileSaver.js](https://github.com/eligrey/FileSaver.js) 2.0.5 (all MIT; licenses included)
 * `manifest.json`, `service-worker.js`, `frogicon.png`: installable PWA with offline support
+* `meals/`: the Meal Pond sibling app (`index.html`, `meals.js`, `meals.css`, its own manifest and service worker)
 
 ## 📦 Running it
 
