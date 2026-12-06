@@ -25,7 +25,7 @@ Evening Review can export today's PDF, delete completed tasks, or clear the list
 🩸 average glucose (high, low, time in range, stability) · 😊 average mood (plus stress and energy) · 🌿 hops still to go and done · 💧 hydration out of 8 glasses · 😴 sleep · 🏃 movement · 🥣 carbs & insulin · 🩺 symptoms (when logged).
 Which sections are open is remembered. Glucose also shows 🌅 morning · ☀️ afternoon · 🌇 evening · 🌙 night averages, with a note when highs or lows cluster at one time of day.
 
-**🔥 Streaks & Frog Badges**: current and best streaks for checklist days at 80%+, your water goal, sleep goal and movement goal (today doesn't break a streak until it's over), plus 11 frog badges such as First Hop, Hop Streak, Hydration Hero, Well-rested Week and In-range Ranger. Each badge remembers the day you earned it.
+**🔥 Streaks**: current and best streaks for checklist days at 80%+, your water goal, sleep goal and movement goal (today doesn't break a streak until it's over).
 
 ### 🪷 Progress Pond
 * **Pond Trends graph** (Chart.js): glucose, carbs, insulin, water, mood, stress, energy, sleep hours and quality, and exercise. Axes only appear for data you've logged.
@@ -113,7 +113,7 @@ Sign-in needs the app open from a web address (GitHub Pages or `localhost`), not
 
 * `index.html`, `styles.css`: page and theme
 * `app.js`: Today, History, Brain Dump, tabs, dark mode, PDF export
-* `extras.js`: Settings (goals, routines, reminders, backup), streaks & badges, doctor-visit PDF
+* `extras.js`: Settings (goals, routines, reminders, backup), streaks, doctor-visit PDF
 * `cloud.js`, `cloud-config.js`: Google Drive sync (sign-in, merge, optional encryption) and its client ID
 * `pond.js`: the Progress Pond tab, quotes, graph and Excel export
 * `vendor/`: libraries bundled locally so everything works offline: [jsPDF](https://github.com/parallax/jsPDF) 2.5.2, [Chart.js](https://www.chartjs.org/) 4.5.1, [ExcelJS](https://github.com/exceljs/exceljs) 4.4.0, [FileSaver.js](https://github.com/eligrey/FileSaver.js) 2.0.5 (all MIT; licenses included)
