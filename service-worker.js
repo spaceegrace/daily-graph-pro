@@ -1,5 +1,7 @@
 // Network-first so updates show up right away; cached copy is the offline fallback.
-const CACHE_NAME = "daily-graph-pro-v22";
+// Only deletes this app's own old caches, so other apps on the same site (like Meal Pond) keep theirs.
+const CACHE_PREFIX = "daily-graph-pro-";
+const CACHE_NAME = CACHE_PREFIX + "v23";
 
 const FILES_TO_CACHE = [
   "./",
@@ -26,7 +28,7 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
+      Promise.all(keys.filter(k => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME).map(k => caches.delete(k)))
     )
   );
   self.clients.claim();
