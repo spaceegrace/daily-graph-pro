@@ -11,7 +11,7 @@
 const STORAGE_KEY = 'dailyChecklistData';
 const DATA_VERSION = 2;
 
-const CATEGORIES = [
+const DEFAULT_CATEGORIES = [
   'Morning Routine',
   'Top 3 Priorities',
   'Focus Blocks',
@@ -20,8 +20,8 @@ const CATEGORIES = [
   'Evening Review'
 ];
 
-// Ready-made tasks offered under each category (tap to add).
-const SUGGESTIONS = {
+// Ready-made tasks offered under each category (pick them from the top dropdown).
+const DEFAULT_SUGGESTIONS = {
   'Morning Routine': ['Make bed', 'Drink a glass of water', 'Take medication', 'Eat breakfast', 'Stretch for 5 minutes', 'Get dressed'],
   'Top 3 Priorities': ['Most important task of the day', 'Reply to important messages', 'Review calendar and deadlines', 'Finish one big task'],
   'Focus Blocks': ['25-minute focus session', '45-minute deep work block', 'Phone on Do Not Disturb', 'Take a 5-minute break'],
@@ -29,6 +29,32 @@ const SUGGESTIONS = {
   'Environment Reset': ['Tidy desk', 'Do the dishes', 'Take out the trash', 'Start a load of laundry', '10-minute tidy'],
   'Evening Review': ['Journal', "Plan tomorrow's top 3", 'Lay out clothes for tomorrow', 'Screens off before bed']
 };
+
+// Your own routines (Settings tab) replace the defaults: [{ name, suggestions: [] }].
+function routines() {
+  const custom = state && state.settings && state.settings.routines;
+  if (Array.isArray(custom) && custom.length) return custom;
+  return DEFAULT_CATEGORIES.map(name => ({ name, suggestions: DEFAULT_SUGGESTIONS[name].slice() }));
+}
+function categories() { return routines().map(r => r.name); }
+function suggestionsFor(category) {
+  const r = routines().find(x => x.name === category);
+  return r ? r.suggestions : [];
+}
+
+// Your goals and units (Settings tab). Glucose targets are stored in mg/dL.
+const DEFAULT_GOALS = { glucoseLow: 70, glucoseHigh: 180, unit: 'mg/dL', water: 8, movement: 30, sleep: 7 };
+function getGoals() {
+  return Object.assign({}, DEFAULT_GOALS, (state && state.settings && state.settings.goals) || {});
+}
+window.getGoals = getGoals;
+
+// Glucose in the chosen unit, e.g. "142 mg/dL" or "7.9 mmol/L".
+function fmtGlucose(mg, noUnit) {
+  const g = getGoals();
+  const v = g.unit === 'mmol/L' ? Math.round(mg / 18 * 10) / 10 : Math.round(mg);
+  return noUnit ? String(v) : `${v} ${g.unit}`;
+}
 
 /* ---------- Date helpers (always local time, never UTC) ---------- */
 
@@ -331,7 +357,7 @@ function h(tag, props = {}, ...children) {
 }
 
 function groupByCategory(tasks) {
-  const groups = new Map(CATEGORIES.map(c => [c, []]));
+  const groups = new Map(categories().map(c => [c, []]));
   tasks.forEach(t => {
     const c = t.category || 'Other';
     if (!groups.has(c)) groups.set(c, []);
@@ -462,14 +488,26 @@ function buildAverageSections(a, opts) {
 
   // 🩸 Glucose
   const g = a.glucose, gp = prev && prev.glucose;
-  out.push(sec('glucose', '🩸', 'Average glucose', g ? `${g.avg} mg/dL` : '',
+  const goals = getGoals();
+  const mmol = goals.unit === 'mmol/L';
+  const glucoseValue = v => mmol ? Math.round(v / 18 * 10) / 10 : v;
+  const pattern = g && window.ProgressPond && window.ProgressPond.timeOfDayPattern
+    ? window.ProgressPond.timeOfDayPattern(window.ProgressPond.logsBetween(a.start, a.end).sugarLog) : null;
+  out.push(sec('glucose', '🩸', 'Average glucose', g ? fmtGlucose(g.avg) : '',
     g ? [
       h('div', { class: 'avg-chips' },
-        chip(`⬆️ High ${g.high}`), chip(`⬇️ Low ${g.low}`),
-        chip(`🎯 ${g.inRange}% in range`), chip(`🌊 Stability ${g.stability}%`),
+        chip(`⬆️ High ${fmtGlucose(g.high, true)}`), chip(`⬇️ Low ${fmtGlucose(g.low, true)}`),
+        chip(`🎯 ${g.inRange}% in range`, `Your range: ${fmtGlucose(goals.glucoseLow, true)}-${fmtGlucose(goals.glucoseHigh)}`),
+        chip(`🌊 Stability ${g.stability}%`),
         chip(`🧪 ${plural(g.count, 'reading')}`),
-        compareChip(g.avg, gp ? gp.avg : null, ' mg/dL', noun),
+        compareChip(glucoseValue(g.avg), gp ? glucoseValue(gp.avg) : null, ' ' + goals.unit, noun, mmol ? 1 : 0),
         compareChip(g.inRange, gp ? gp.inRange : null, '% in range', noun)),
+      g.byTime && g.byTime.length > 1
+        ? h('div', { class: 'avg-chips time-of-day', 'aria-label': 'Glucose by time of day' },
+            g.byTime.map(b => chip(`${b.emoji} ${b.label} ${fmtGlucose(b.avg, true)}${b.highs ? ` · ${b.highs}⬆️` : ''}${b.lows ? ` · ${b.lows}⬇️` : ''}`,
+              `${plural(b.count, 'reading')} in the ${b.label.toLowerCase()}`)))
+        : null,
+      pattern ? note(pattern) : null,
       note(g.inRange === 100 ? `All readings in range ${phrase}! Hoppy days 🐸✨`
         : g.inRange >= 70 ? 'Mostly in range, nice and steady 🌿'
         : `A bumpy pond ${phrase}. Be gentle with yourself 💗`)
@@ -519,9 +557,9 @@ function buildAverageSections(a, opts) {
     multi
       ? (w.days ? [drops,
           h('div', { class: 'avg-chips' },
-            chip(`🎯 8+ glasses on ${w.goalDays} of ${plural(w.days, 'day')}`), chip(`🫗 ${w.glasses} glasses total`),
+            chip(`🎯 ${w.goal}+ glasses on ${w.goalDays} of ${plural(w.days, 'day')}`), chip(`🫗 ${w.glasses} glasses total`),
             compareChip(w.perDay, wp && wp.days ? wp.perDay : null, ' glasses/day', noun, 1)),
-          note(w.perDay >= 8 ? 'A well-filled pond! 🐸💦' : 'Keep sipping, little frog 💧')]
+          note(w.perDay >= w.goal ? 'A well-filled pond! 🐸💦' : 'Keep sipping, little frog 💧')]
         : tip('Tap the droplets in Progress Pond as you drink 💧'))
       : [drops,
           h('div', { class: 'avg-chips' }, compareChip(w.glasses, wp ? wp.glasses : null, ' glasses', noun)),
@@ -535,7 +573,7 @@ function buildAverageSections(a, opts) {
     sl ? [h('div', { class: 'avg-chips' },
             multi ? chip(`🛏️ Quality: ${sl.qualities}`) : chip(`🛏️ Quality: ${sl.quality} ${({ Bad: '😵', Good: '😌', Great: '✨' })[sl.quality] || ''}`),
             compareChip(sl.avg, prev && prev.sleep ? prev.sleep.avg : null, ' hrs', noun, 1)),
-          note(sl.avg >= 7 ? 'Well-rested little frog 🌙' : 'Short nights. Maybe a cozy early bedtime? 🛌')]
+          note(sl.avg >= goals.sleep ? 'Well-rested little frog 🌙' : 'Short nights. Maybe a cozy early bedtime? 🛌')]
        : tip('Log your sleep in Progress Pond 🌙')));
 
   // 🏃 Movement
@@ -546,7 +584,7 @@ function buildAverageSections(a, opts) {
             multi ? chip(`📈 ${ex.perDay} min per active day`) : null,
             multi ? chip(`📅 ${plural(ex.days, 'active day')}`) : null,
             compareChip(ex.minutes, prev ? (exp ? exp.minutes : 0) : null, ' min', noun)),
-          note(ex.perDay >= 30 ? 'Leaping along! 💙' : 'Every hop counts 🐸')]
+          note((multi ? ex.perDay : ex.minutes) >= goals.movement ? `Leaping along! ${goals.movement}+ minutes 💙` : 'Every hop counts 🐸')]
        : tip('Log a walk, yoga, gym or cardio in Progress Pond 🏃')));
 
   // 🥣 Carbs & insulin
@@ -615,14 +653,15 @@ function taskTotals(period, key) {
 // "Mood vs. tasks": average checklist completion on days grouped by Progress Pond data.
 function moodVsTasks(range) {
   const metrics = window.ProgressPond.dailyMetrics(range.start, range.end);
+  const g = getGoals();
   const groups = [
-    ['😴', 'Slept 7+ hrs', 'Under 7 hrs', 'after 7+ hours of sleep', m => m.sleep == null ? null : m.sleep >= 7],
+    ['😴', `Slept ${g.sleep}+ hrs`, `Under ${g.sleep} hrs`, `after ${g.sleep}+ hours of sleep`, m => m.sleep == null ? null : m.sleep >= g.sleep],
     ['🧠', 'Calm or mild stress', 'Higher stress', 'on calmer days', m => m.stress == null ? null : m.stress <= 3 ? true : m.stress >= 5 ? false : null],
     ['😊', 'Good-mood days', 'Low-mood days', 'on good-mood days', m => m.mood == null ? null : m.mood >= 7 ? true : m.mood < 5 ? false : null],
     ['⚡', 'Good energy', 'Low energy', 'on good-energy days', m => m.energy == null ? null : m.energy >= 7 ? true : m.energy <= 3 ? false : null],
     ['🩸', 'Glucose mostly in range', 'More highs or lows', 'when your glucose is mostly in range', m => m.inRange == null ? null : m.inRange >= 70],
-    ['💧', '8+ glasses of water', 'Under 8 glasses', 'when you drink 8+ glasses of water', m => m.water == null ? null : m.water >= 8],
-    ['🏃', '20+ min of movement', 'Less movement', 'on days you move 20+ minutes', m => (m.exercise || 0) >= 20]
+    ['💧', `${g.water}+ glasses of water`, `Under ${g.water} glasses`, `when you drink ${g.water}+ glasses of water`, m => m.water == null ? null : m.water >= g.water],
+    ['🏃', `${g.movement}+ min of movement`, 'Less movement', `on days you move ${g.movement}+ minutes`, m => (m.exercise || 0) >= g.movement]
   ];
   return groups.map(([emoji, yesLabel, noLabel, when, test]) => {
     const bucket = { true: [], false: [] };
@@ -1329,13 +1368,16 @@ function switchTab(name) {
   if (name === 'history') renderHistory();
   if (name === 'today') renderPondAverages();
   if (name === 'pond' && window.ProgressPond) window.ProgressPond.refresh();
+  if (name === 'settings' && typeof renderSettings === 'function') renderSettings();
 }
 
 /* ---------- Wiring ---------- */
 
 function renderAll() {
+  renderCategorySelect();
   renderToday();
   renderProgress();
+  if (typeof renderStreaks === 'function') renderStreaks();
   renderEveningReview();
   renderPondAverages();
   renderPickList();
@@ -1343,12 +1385,21 @@ function renderAll() {
   if (activeTab === 'history') renderHistory();
 }
 
+// Global form: the category list (your routines from Settings).
+function renderCategorySelect() {
+  const select = $('#globalCategory');
+  const current = select.value;
+  select.innerHTML = '';
+  categories().forEach(c => select.append(h('option', { text: c, value: c })));
+  if (categories().includes(current)) select.value = current;
+}
+
 // Global form: "Pick a suggested task" dropdown for the chosen category.
 function renderPickList() {
   const category = $('#globalCategory').value;
   const pick = $('#globalSuggestion');
   const have = new Set(state.tasks.filter(t => t.category === category).map(t => t.text.toLowerCase()));
-  const ideas = (SUGGESTIONS[category] || []).filter(sug => !have.has(sug.toLowerCase()));
+  const ideas = suggestionsFor(category).filter(sug => !have.has(sug.toLowerCase()));
   pick.innerHTML = '';
   pick.append(h('option', { value: '', text: ideas.length ? `Pick a suggested task (${ideas.length})` : 'All suggestions added' }));
   ideas.forEach(sug => pick.append(h('option', { value: sug, text: sug })));
@@ -1357,7 +1408,7 @@ function renderPickList() {
 
 function initEvents() {
   const select = $('#globalCategory');
-  CATEGORIES.forEach(c => select.append(h('option', { text: c })));
+  renderCategorySelect();
   select.addEventListener('change', renderPickList);
   $('#globalSuggestion').addEventListener('change', e => {
     if (e.target.value) addTask(select.value, e.target.value);
@@ -1488,7 +1539,10 @@ function initEvents() {
 
 function init() {
   initEvents();
-  document.addEventListener('pond:changed', renderPondAverages);
+  document.addEventListener('pond:changed', () => {
+    renderPondAverages();
+    if (typeof renderStreaks === 'function') renderStreaks();
+  });
   if (!rolloverIfNeeded()) { snapshotInto(dateKey()); saveData(); renderAll(); }
 }
 
