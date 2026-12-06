@@ -1279,6 +1279,8 @@ function renderInsightPanel() {
        scroll or a trackpad pinch zooms and dragging moves. When not zoomed, one finger
        scrolls the page as usual. The canvas sits in a .zoom-stage that gets a CSS
        transform; the chart is redrawn at a higher resolution so it stays sharp. */
+    // How close (in graph pixels at 100%) a tap must be to a point to select it.
+    var POINT_HIT = 14;
     var ZOOM_MIN = 0.1, ZOOM_MAX = 5;
     // The levels the 🔍 buttons step through.
     var ZOOM_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5];
@@ -1345,6 +1347,12 @@ function renderInsightPanel() {
         function sharpen() {
             var c = Chart.getChart(canvas);
             if (!c) return;
+            // Keep points about a fingertip wide to tap, however far in or out the graph is zoomed.
+            var hit = POINT_HIT / z.s;
+            if (c.options.elements.point.hitRadius !== hit) {
+                c.options.elements.point.hitRadius = hit;
+                c.update("none");
+            }
             var d = size();
             var out = z.s < 1;
             var w = out ? d.w / z.s : d.w, h = out ? d.h / z.s : d.h; // size of the sheet drawn on
@@ -2132,9 +2140,13 @@ function renderInsightPanel() {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                // Only a tap on (or near) a point selects it; tapping empty space clears it.
                 interaction: {
                     mode: "nearest",
-                    intersect: false
+                    intersect: true
+                },
+                elements: {
+                    point: { hitRadius: POINT_HIT }
                 },
                 scales: {
                     x: {
@@ -2245,6 +2257,41 @@ function renderInsightPanel() {
             }
         };
     }
+
+    // Chart.js works out where a finger touched without allowing for the graph's zoom
+    // (a CSS transform), so taps on a zoomed graph landed in the wrong place. Recompute the
+    // touch position from the canvas's on-screen size before the chart uses it.
+    if (typeof Chart !== "undefined") {
+        Chart.register({
+            id: "zoomedTouchPosition",
+            beforeEvent: function (chart, args) {
+                var e = args.event, n = e && e.native;
+                if (!n || !(n.touches || n.changedTouches)) return;
+                var t = (n.touches && n.touches[0]) || (n.changedTouches && n.changedTouches[0]);
+                if (!t) return;
+                var r = chart.canvas.getBoundingClientRect();
+                if (!r.width || !r.height) return;
+                e.x = (t.clientX - r.left) * chart.width / r.width;
+                e.y = (t.clientY - r.top) * chart.height / r.height;
+                var a = chart.chartArea;
+                args.inChartArea = !!a && e.x >= a.left && e.x <= a.right && e.y >= a.top && e.y <= a.bottom;
+            }
+        });
+    }
+
+    // Tapping or clicking anywhere outside a graph clears its selected point.
+    function clearChartSelection(chart) {
+        if (!chart.getActiveElements().length && !(chart.tooltip && chart.tooltip.getActiveElements().length)) return;
+        chart.setActiveElements([]);
+        if (chart.tooltip) chart.tooltip.setActiveElements([], { x: 0, y: 0 });
+        chart.update("none");
+    }
+    document.addEventListener("pointerdown", function (e) {
+        if (typeof Chart === "undefined") return;
+        Object.values(Chart.instances).forEach(function (chart) {
+            if (chart.canvas && !chart.canvas.contains(e.target)) clearChartSelection(chart);
+        });
+    }, true);
 
     // Ticking a task on the Today tab updates the graph's triangles.
     document.addEventListener("hub:saved", function () { renderChart(); });
