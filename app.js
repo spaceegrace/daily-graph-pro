@@ -147,6 +147,7 @@ let state = loadData();
 function saveData() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    document.dispatchEvent(new CustomEvent('hub:saved')); // cloud sync listens for this
   } catch (e) {
     console.error('Failed to save data.', e);
   }
