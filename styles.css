@@ -537,3 +537,36 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
   background: var(--card); border: 2px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
 }
 .more-menu-list .btn { width: 100%; text-align: left; }
+
+/* =========================================================
+   Home banner: the tabs stay pinned to the top of the screen
+   ========================================================= */
+.motivation-bar { position: relative; top: auto; }
+.tabs {
+  position: sticky; top: 0; z-index: 30;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px;
+  margin: 0 -12px 16px; padding: 10px 12px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border-bottom: 2px dashed var(--border);
+  border-radius: 0 0 22px 22px;
+  box-shadow: 0 6px 14px -10px rgba(120, 40, 90, .45);
+}
+.tabs .tab { padding: 9px 8px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tabs .tab:hover { transform: none; filter: brightness(1.04); }
+/* Leave room so a section scrolled to (e.g. by a link) isn't hidden under the banner. */
+.panel { scroll-margin-top: 80px; }
+
+@media (max-width: 700px) {
+  .tabs {
+    grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px;
+    margin: 0 -10px 12px; padding: 6px;
+  }
+  .tabs .tab:last-child:nth-child(odd) { grid-column: auto; }
+  .tabs .tab {
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 6px 2px; font-size: .68rem; line-height: 1.15; border-radius: 14px;
+    white-space: normal; overflow: visible;
+  }
+  .tabs .tab::before { font-size: 1.15rem; line-height: 1; content: attr(data-icon); }
+}
