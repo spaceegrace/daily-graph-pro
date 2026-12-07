@@ -819,7 +819,7 @@ function generateHealthInsights() {
         );
     }
 
-    if (stats.stability >= 80) {
+    if (stats.stability >= 85) {
         insights.push(
             "Your glucose looked fairly steady today 🌿"
         );
