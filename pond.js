@@ -678,20 +678,44 @@
         saveAndRefresh();
     };
 
+    // Minutes since the epoch for an entry's logged day + time, so readings
+    // from different days (week/month views) sort and space out correctly.
+    function entryAbsoluteMinutes(entry) {
+        var parts = entryDayKey(entry).split("-");
+        var dayMs = parts.length === 3
+            ? Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
+            : 0;
+        return (isNaN(dayMs) ? 0 : dayMs / 60000) + timeToMinutes(entry.fullDate);
+    }
+
+    // Shortest/longest time a pair of readings is treated as spanning.
+    // The floor stops two readings logged at the same minute from counting
+    // as an infinitely fast change; the cap stops a long unlogged gap
+    // (e.g. overnight) from making a big swing look gentle.
+    var STABILITY_MIN_GAP = 15;
+    var STABILITY_MAX_GAP = 6 * 60;
+
+    // 100 minus the average rate of change in mg/dL per hour, weighted by time:
+    // a 40 mg/dL change over 4 hours costs far less than one over 15 minutes.
     function calculateStabilityScore(sugarLog) {
-        var sortedSugar = sortByLoggedTime(sugarLog || pondData.sugarLog);
+        var sortedSugar = (sugarLog || pondData.sugarLog)
+            .map(function (s) { return { val: Number(s.val), at: entryAbsoluteMinutes(s) }; })
+            .sort(function (a, b) { return a.at - b.at; });
 
         if (sortedSugar.length < 2) return 100;
 
         var totalVariation = 0;
+        var totalMinutes = 0;
 
         for (var i = 1; i < sortedSugar.length; i++) {
+            var gap = sortedSugar[i].at - sortedSugar[i - 1].at;
             totalVariation += Math.abs(sortedSugar[i].val - sortedSugar[i - 1].val);
+            totalMinutes += Math.min(STABILITY_MAX_GAP, Math.max(STABILITY_MIN_GAP, gap));
         }
 
-        var avgVariation = totalVariation / (sortedSugar.length - 1);
+        var ratePerHour = totalVariation / totalMinutes * 60;
 
-        return Math.max(0, Math.round(100 - avgVariation));
+        return Math.max(0, Math.round(100 - ratePerHour));
     }
 
     function calculateDailyStats(sugarLog) {
@@ -795,7 +819,7 @@ function generateHealthInsights() {
         );
     }
 
-    if (stats.stability >= 80) {
+    if (stats.stability >= 85) {
         insights.push(
             "Your glucose looked fairly steady today 🌿"
         );
