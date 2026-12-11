@@ -19,6 +19,8 @@ A frog quote shows at the top of the app, and a different one appears each time 
 A recurring checklist grouped by category (Morning Routine, Top 3 Priorities, Focus Blocks, Homework/Tasks, Environment Reset, Evening Review).
 A category only appears once it has a task (you can rename, add or remove categories in **Settings**). Add tasks from the top bar: pick a category, then choose from **Pick a suggested task** or type your own.
 Tick tasks off, double-click to edit, and watch the frog hop along the progress bar.
+
+**🕰️ Past days:** the day switcher at the top of Today (← Prev, a date picker, Next →, **Today**) lets you go back to any earlier day and tick off, untick, edit, add or delete its tasks, using Task Time for when each was done. Changes there only affect that day's record in History; today's checklist isn't touched. A day that was never recorded starts from your current routine, unticked, and is saved once you change something. The progress bar, Pond Averages and Evening Review (and its Export PDF) follow the chosen day. In History's Day view, **✏️ Edit this day's tasks** opens that day here.
 Evening Review can export today's PDF. Its **More ⋯** button holds *Delete today's completed tasks* and *Delete all tasks*, tucked away so they aren't tapped by accident (both ask first, and the deleted tasks are also removed from History).
 
 **🐸 Today's Pond Averages** (below the task list) brings today's Progress Pond data into Today, as collapsible sections with cute emojis:

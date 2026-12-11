@@ -45,6 +45,19 @@
 
     <!-- ===== Today ===== -->
     <section id="panel-today" class="panel" role="tabpanel" aria-labelledby="tab-today">
+      <div class="card task-day-card">
+        <div class="card-head">
+          <h2><span id="taskDayTitle">Today</span> <span id="taskDayPill" class="pill past" hidden>Past day</span></h2>
+          <div class="time-control-row">
+            <button id="taskDayPrev" class="btn small ghost" type="button" aria-label="Previous day">← Prev</button>
+            <input type="date" id="taskDayInput" class="input" aria-label="Day to view and edit">
+            <button id="taskDayNext" class="btn small ghost" type="button" aria-label="Next day">Next →</button>
+            <button id="taskDayToday" class="btn small" type="button">Today</button>
+          </div>
+        </div>
+        <p id="taskDayNote" class="muted small"></p>
+      </div>
+
       <div class="card progress-card">
         <div class="progress-head">
           <strong id="progressCount">0/0 tasks complete</strong>
