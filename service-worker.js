@@ -1,7 +1,7 @@
 // Network-first so updates show up right away; cached copy is the offline fallback.
 // Only deletes this app's own old caches, so other apps on the same site (like Meal Pond) keep theirs.
 const CACHE_PREFIX = "daily-graph-pro-";
-const CACHE_NAME = CACHE_PREFIX + "v27";
+const CACHE_NAME = CACHE_PREFIX + "v28";
 
 const FILES_TO_CACHE = [
   "./",
@@ -40,8 +40,10 @@ self.addEventListener("fetch", event => {
   // Only this app's own files: Google sign-in and Drive requests go straight to the network.
   if (new URL(event.request.url).origin !== self.location.origin) return;
 
+  // cache: "no-cache" asks the server every time (a quick check when nothing changed), so the
+  // browser's own cache can't hand back an old app.js next to a new index.html.
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request.url, { cache: "no-cache", credentials: "same-origin" })
       .then(response => {
         if (response.ok && new URL(event.request.url).origin === self.location.origin) {
           const copy = response.clone();
