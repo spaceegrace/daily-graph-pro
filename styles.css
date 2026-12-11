@@ -613,3 +613,10 @@ html, body { touch-action: pan-x pan-y; }
 .cgm-now { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; font-weight: 700; background: rgba(239, 68, 68, .08); border: 1px solid rgba(239, 68, 68, .25); }
 .cgm-now.stale { opacity: .7; font-weight: 600; }
 .settings-grid p.full { font-weight: 400; margin: 0; }
+
+/* Today tab: editing a past day */
+.task-day-card h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.task-day-card .time-control-row .input { flex: 1 1 150px; }
+.pill.past { background: var(--accent-soft); color: var(--accent-text); }
+.pill.past::before { content: "🕰️ "; }
+#panel-today.past-day .task-day-card { border: 2px dashed var(--accent, #e88aa8); }

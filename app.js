@@ -171,8 +171,10 @@ function snapshotInto(key) {
   })).concat(keptCompleted);
 }
 
-function logActivity(type, task, detail) {
-  getDay(dateKey()).activity.push({
+function logActivity(type, task, detail, key = dateKey()) {
+  const day = getDay(key);
+  if (!Array.isArray(day.activity)) day.activity = [];
+  day.activity.push({
     at: new Date().toISOString(),
     type,
     taskId: task.id,
@@ -233,6 +235,51 @@ function rolloverIfNeeded() {
   return true;
 }
 
+/* ---------- Which day the Today tab shows ----------
+   null = today (follows the clock past midnight); otherwise a past day's key.
+   Today edits the recurring checklist as before. A past day edits only that
+   day's record in History: ticking, editing, adding and deleting there never
+   touches today's checklist. */
+let taskDay = null;
+function currentTaskDay() {
+  const today = dateKey();
+  if (taskDay && taskDay >= today) taskDay = null;
+  return taskDay || today;
+}
+function viewingPastDay() { return currentTaskDay() !== dateKey(); }
+function setTaskDay(key) {
+  const today = dateKey();
+  taskDay = key && key < today ? key : null;
+  renderAll();
+}
+
+// A past day that was never recorded starts from your current routine, all unticked.
+function templateTasks() {
+  return state.tasks.map(t => ({ id: t.id, category: t.category, text: t.text, completed: false, completedAt: null }));
+}
+function pastDayHasTasks(key) {
+  const d = state.history[key];
+  return !!(d && ((d.tasks && d.tasks.length) || d.tasksSet));
+}
+// The tasks shown on the Today tab for the chosen day (read-only use).
+function viewTasks() {
+  if (!viewingPastDay()) return state.tasks;
+  const key = currentTaskDay();
+  return pastDayHasTasks(key) ? state.history[key].tasks : templateTasks();
+}
+// The past day's task list, created from the template on first change.
+function pastDayTasks() {
+  const key = currentTaskDay();
+  const day = getDay(key);
+  if (!pastDayHasTasks(key)) day.tasks = templateTasks();
+  day.tasksSet = true;
+  return day.tasks;
+}
+function commitPast() {
+  saveData();
+  renderAll();
+}
+
 /* ---------- Task actions ---------- */
 
 function addTask(category, text) {
@@ -240,6 +287,12 @@ function addTask(category, text) {
   text = (text || '').trim();
   if (!text || !category) return;
   const task = { id: makeId('task-'), category, text, completed: false, completedAt: null };
+  if (viewingPastDay()) {
+    pastDayTasks().push(task);
+    logActivity('added', task, null, currentTaskDay());
+    commitPast();
+    return;
+  }
   state.tasks.push(task);
   logActivity('added', task);
   commit();
@@ -247,17 +300,29 @@ function addTask(category, text) {
 
 function editTask(id, newText) {
   rolloverIfNeeded();
-  const t = state.tasks.find(x => x.id === id);
+  const past = viewingPastDay();
+  const t = (past ? pastDayTasks() : state.tasks).find(x => x.id === id);
   newText = (newText || '').trim();
   if (!t || !newText || newText === t.text) return;
   const old = t.text;
   t.text = newText;
-  logActivity('edited', t, `was "${old}"`);
-  commit();
+  logActivity('edited', t, `was "${old}"`, currentTaskDay());
+  past ? commitPast() : commit();
 }
 
 function deleteTask(id) {
   rolloverIfNeeded();
+  if (viewingPastDay()) {
+    // Only this day's record: other days and today's checklist keep the task.
+    const key = currentTaskDay();
+    const list = pastDayTasks();
+    const t = list.find(x => x.id === id);
+    if (!t) return;
+    state.history[key].tasks = list.filter(x => x.id !== id);
+    logActivity('deleted', t, null, key);
+    commitPast();
+    return;
+  }
   const t = state.tasks.find(x => x.id === id);
   if (!t) return;
   state.tasks = state.tasks.filter(x => x.id !== id);
@@ -362,24 +427,26 @@ function syncTaskTime() {
   if (input && !taskTimeManual) input.value = hhmm(new Date());
 }
 function resetTaskTime() { taskTimeManual = false; syncTaskTime(); }
-// Today's date at the picked time.
+// The chosen day (today, or the past day being edited) at the picked time.
 function taskTimeISO() {
   const input = $('#taskTimeInput');
   const now = new Date();
-  if (!taskTimeManual || !input || !/^\d{2}:\d{2}$/.test(input.value)) return now.toISOString();
-  const [hh, mm] = input.value.split(':').map(Number);
-  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm);
-  return at.toISOString();
+  const past = viewingPastDay();
+  if (!past && (!taskTimeManual || !input || !/^\d{2}:\d{2}$/.test(input.value))) return now.toISOString();
+  const [hh, mm] = input && /^\d{2}:\d{2}$/.test(input.value) ? input.value.split(':').map(Number) : [now.getHours(), now.getMinutes()];
+  const d = parseKey(currentTaskDay());
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh, mm).toISOString();
 }
 
 function toggleTaskCompletion(id) {
   rolloverIfNeeded();
-  const t = state.tasks.find(x => x.id === id);
+  const past = viewingPastDay();
+  const t = (past ? pastDayTasks() : state.tasks).find(x => x.id === id);
   if (!t) return;
   t.completed = !t.completed;
   t.completedAt = t.completed ? taskTimeISO() : null;
-  logActivity(t.completed ? 'completed' : 'unchecked', t);
-  commit();
+  logActivity(t.completed ? 'completed' : 'unchecked', t, null, currentTaskDay());
+  past ? commitPast() : commit();
 }
 
 /* ---------- DOM helpers ---------- */
@@ -421,11 +488,14 @@ function renderToday() {
   const container = $('#tasksContainer');
   container.innerHTML = '';
   $('#todayLabel').textContent = formatLongDate(dateKey());
+  renderTaskDayBar();
 
   // Only categories that have tasks are shown (in the usual order).
-  const groups = groupByCategory(state.tasks);
+  const groups = groupByCategory(viewTasks());
   if (!groups.length) {
-    container.append(h('p', { class: 'empty', text: 'No tasks yet. Pick a category above, then choose a suggested task or type your own.' }));
+    container.append(h('p', { class: 'empty', text: viewingPastDay()
+      ? 'No tasks on this day. Pick a category above, then choose a suggested task or type your own to add one.'
+      : 'No tasks yet. Pick a category above, then choose a suggested task or type your own.' }));
     return;
   }
 
@@ -448,6 +518,31 @@ function renderToday() {
             h('ul', { class: 'task-list' }, done.map(t => renderTaskItem(t))))
         : null));
   });
+}
+
+// The day switcher at the top of the Today tab.
+function renderTaskDayBar() {
+  const today = dateKey();
+  const key = currentTaskDay();
+  const past = key !== today;
+  const input = $('#taskDayInput');
+  if (!input) return;
+  input.value = key;
+  input.max = today;
+  $('#taskDayNext').disabled = !past;
+  $('#taskDayToday').disabled = !past;
+  $('#taskDayTitle').textContent = past ? formatLongDate(key) : 'Today';
+  $('#taskDayPill').hidden = !past;
+  $('#taskDayNote').textContent = past
+    ? (pastDayHasTasks(key)
+        ? 'Editing a past day. Tick, edit, add or delete tasks here and only this day changes; today\'s checklist stays as it is.'
+        : 'Nothing was recorded on this day, so it shows your current routine, unticked. Your first change saves it to History.')
+    : 'Go back to an earlier day to tick off, edit or add tasks you missed.';
+  document.getElementById('panel-today').classList.toggle('past-day', past);
+  const timeTitle = $('#taskTimeTitle');
+  if (timeTitle) timeTitle.textContent = past ? `Task Time ⏰ (${formatShortDate(key)})` : 'Task Time ⏰';
+  const avgTitle = $('#pondAvgTitle');
+  if (avgTitle) avgTitle.textContent = past ? `Pond Averages · ${formatShortDate(key)}` : "Today's Pond Averages";
 }
 
 /* ---------- Pond Averages (Today tab + History views) ---------- */
@@ -668,9 +763,9 @@ function renderPondAverages() {
     box.append(h('p', { class: 'muted small', text: 'Progress Pond is still loading...' }));
     return;
   }
-  const today = dateKey();
-  box.append(...buildAverageSections(window.ProgressPond.periodAverages(today, today),
-    { settingsKey: 'openAverages', noun: null, phrase: 'today' }));
+  const day = currentTaskDay();
+  box.append(...buildAverageSections(window.ProgressPond.periodAverages(day, day),
+    { settingsKey: 'openAverages', noun: null, phrase: day === dateKey() ? 'today' : 'this day' }));
 }
 
 // Checklist numbers for a History period (and the period before it, for comparisons).
@@ -738,22 +833,25 @@ function renderHistoryAverages(period, range) {
 }
 
 function renderEveningReview() {
-  const { total, completed, percent } = dayStats({ tasks: state.tasks });
+  const tasks = viewTasks();
+  const past = viewingPastDay();
+  const { total, completed, percent } = dayStats({ tasks });
   $('#eveningPercentText').textContent = `${percent}%`;
   $('#eveningProgressFill').style.width = percent + '%';
   $('#resetDayBtn').disabled = completed === 0;
   $('#clearAllBtn').disabled = total === 0;
+  $('#eveningMore').hidden = past; // the bulk deletes are for today's checklist only
 
   const wrap = $('#eveningReview');
   wrap.innerHTML = '';
-  const done = state.tasks.filter(t => t.completed)
+  const done = tasks.filter(t => t.completed)
     .sort((a, b) => (a.completedAt || '').localeCompare(b.completedAt || ''));
   if (!done.length) {
-    wrap.append(h('p', { class: 'muted small', text: 'No tasks completed yet today.' }));
+    wrap.append(h('p', { class: 'muted small', text: past ? 'No tasks completed on this day.' : 'No tasks completed yet today.' }));
     return;
   }
   wrap.append(
-    h('h4', { text: `Completed today (${completed} of ${total})` }),
+    h('h4', { text: `Completed ${past ? 'on ' + formatShortDate(currentTaskDay()) : 'today'} (${completed} of ${total})` }),
     h('ul', { class: 'history-list' }, done.map(t =>
       h('li', { class: 'done' },
         h('span', { class: 'mark', 'aria-hidden': 'true', text: '✓' }),
@@ -773,7 +871,12 @@ function renderTaskItem(task) {
     task.completed && task.completedAt ? h('small', { class: 'task-meta', text: formatTime(task.completedAt) }) : null,
     h('div', { class: 'task-actions' },
       h('button', { class: 'btn tiny ghost', type: 'button', text: 'Edit', onclick: () => startInlineEdit(task, li) }),
-      h('button', { class: 'btn tiny danger', type: 'button', text: 'Delete', onclick: () => { if (confirm(`Delete "${task.text}"? It will also be removed from past history.`)) deleteTask(task.id); } }))
+      h('button', { class: 'btn tiny danger', type: 'button', text: 'Delete', onclick: () => {
+        const msg = viewingPastDay()
+          ? `Delete "${task.text}" from ${formatLongDate(currentTaskDay())}? Other days and today's checklist keep it.`
+          : `Delete "${task.text}"? It will also be removed from past history.`;
+        if (confirm(msg)) deleteTask(task.id);
+      } }))
   ].forEach(child => { if (child) li.append(child); });
   return li;
 }
@@ -803,7 +906,7 @@ function startInlineEdit(task, li) {
 
 let lastPercent = 0;
 function renderProgress() {
-  const { total, completed, percent } = dayStats({ tasks: state.tasks });
+  const { total, completed, percent } = dayStats({ tasks: viewTasks() });
   $('#progressCount').textContent = `${completed}/${total} tasks complete`;
   const fill = $('#progressBarFill');
   const label = $('#progressLabel');
@@ -931,6 +1034,14 @@ function renderHistoryDay(box) {
   if (pondSection) box.append(pondSection);
   if (dayNotes.length) box.append(renderNotesSection(dayNotes, false));
 
+  if (!isToday) {
+    box.append(h('div', { class: 'day-footer' },
+      h('button', { class: 'btn tiny', type: 'button', text: '✏️ Edit this day\'s tasks', onclick: () => {
+        setTaskDay(viewedDay);
+        switchTab('today');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } })));
+  }
   if (hasDayRecord(viewedDay) && !isToday) {
     box.append(h('div', { class: 'day-footer' },
       h('button', { class: 'btn tiny danger', type: 'button', text: 'Delete this day\'s checklist from history', onclick: () => {
@@ -1392,7 +1503,7 @@ function onDownloadPdf() {
 // Evening Review "Export PDF": today's tasks, hops and brain dump notes (+ graph if chosen).
 function onExportToday() {
   snapshotInto(dateKey());
-  downloadPdf('daily', dateKey(), { includeTasks: true, includeHops: true, includeNotes: true, includePond: $('#optPondEvening').checked }, $('#eveningStatus'));
+  downloadPdf('daily', currentTaskDay(), { includeTasks: true, includeHops: true, includeNotes: true, includePond: $('#optPondEvening').checked }, $('#eveningStatus'));
 }
 
 /* ---------- Tabs ---------- */
@@ -1440,7 +1551,7 @@ function renderCategorySelect() {
 function renderPickList() {
   const category = $('#globalCategory').value;
   const pick = $('#globalSuggestion');
-  const have = new Set(state.tasks.filter(t => t.category === category).map(t => t.text.toLowerCase()));
+  const have = new Set(viewTasks().filter(t => t.category === category).map(t => t.text.toLowerCase()));
   const ideas = suggestionsFor(category).filter(sug => !have.has(sug.toLowerCase()));
   pick.innerHTML = '';
   pick.append(h('option', { value: '', text: ideas.length ? `Pick a suggested task (${ideas.length})` : 'All suggestions added' }));
@@ -1455,6 +1566,12 @@ function initEvents() {
   $('#globalSuggestion').addEventListener('change', e => {
     if (e.target.value) addTask(select.value, e.target.value);
   });
+
+  // Today tab day switcher: go back to a past day to edit it.
+  $('#taskDayPrev').addEventListener('click', () => setTaskDay(addDays(currentTaskDay(), -1)));
+  $('#taskDayNext').addEventListener('click', () => setTaskDay(addDays(currentTaskDay(), 1)));
+  $('#taskDayToday').addEventListener('click', () => setTaskDay(null));
+  $('#taskDayInput').addEventListener('change', e => { if (e.target.value) setTaskDay(e.target.value); });
 
   $('#globalAddTaskForm').addEventListener('submit', e => {
     e.preventDefault();
