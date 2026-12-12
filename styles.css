@@ -281,6 +281,14 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 .pond-history h3::before { content: "🪷 " !important; }
 .pond-summary { margin: 10px 0 0; padding-left: 20px; font-weight: 600; font-size: .92rem; }
 .pond-summary li { margin: 2px 0; }
+.graph-picker { border: 2px solid var(--border); border-radius: 14px; background: var(--soft); padding: 8px 12px 10px; margin: 0 0 10px; }
+.graph-picker legend { font-weight: 800; font-size: .9rem; padding: 0 6px; }
+.graph-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.graph-pick { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 2px solid var(--border); border-radius: 999px; background: var(--card); font-weight: 700; font-size: .85rem; cursor: pointer; }
+.graph-pick:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.graph-pick input { accent-color: var(--accent); margin: 0; }
+.graph-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; font-size: .7rem; line-height: 12px; text-align: center; }
+.graph-pick-actions { display: flex; gap: 6px; margin-top: 8px; }
 
 /* Summary */
 .summary-card { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }

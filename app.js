@@ -1124,6 +1124,75 @@ function renderNotesSection(notes, showDate) {
       h('p', { class: 'note-text', text: n.text }))));
 }
 
+/* ---------- History graph: tick which things to compare ----------
+   One checkbox per thing on the graph (all task categories share one "Tasks" box).
+   Unticked ones are remembered, so a comparison stays set up from day to day. */
+const graphGroup = ds => (ds.isTask ? 'Tasks' : ds.label);
+
+function applyGraphVisibility(chart) {
+  const hidden = new Set(state.settings.historyGraphHidden || []);
+  const usedAxes = {};
+  chart.data.datasets.forEach((ds, i) => {
+    const show = !hidden.has(graphGroup(ds));
+    chart.setDatasetVisibility(i, show);
+    if (show) usedAxes[ds.yAxisID] = true;
+  });
+  // Only show the scales of the things being compared.
+  Object.entries(chart.options.scales).forEach(([id, scale]) => {
+    if (id === 'x' || id === 'yTasks') return;
+    scale.display = !!usedAxes[id];
+  });
+  chart.update();
+}
+
+function buildGraphPicker(box, chart) {
+  const groups = [];
+  chart.data.datasets.forEach(ds => {
+    const name = graphGroup(ds);
+    if (!groups.some(g => g.name === name)) groups.push({ name, color: ds.isTask ? null : ds.borderColor || ds.backgroundColor });
+  });
+  if (groups.length < 2) { applyGraphVisibility(chart); return; }
+
+  const hiddenSet = () => new Set(state.settings.historyGraphHidden || []);
+  const setHidden = set => {
+    state.settings.historyGraphHidden = [...set];
+    saveData();
+    applyGraphVisibility(chart);
+    boxes.forEach(b => { b.input.checked = !set.has(b.name); });
+  };
+
+  const boxes = groups.map(g => {
+    const input = h('input', { type: 'checkbox' });
+    input.checked = !hiddenSet().has(g.name);
+    input.addEventListener('change', () => {
+      const set = hiddenSet();
+      if (input.checked) set.delete(g.name); else set.add(g.name);
+      setHidden(set);
+    });
+    const swatch = h('span', { class: 'graph-swatch', 'aria-hidden': 'true', text: g.color ? '' : '✅' });
+    if (g.color) swatch.style.background = g.color;
+    return { name: g.name, input, el: h('label', { class: 'graph-pick' }, input, swatch, h('span', { text: g.name })) };
+  });
+  const names = groups.map(g => g.name);
+  const showAll = h('button', { type: 'button', class: 'btn tiny ghost', text: 'Show all' });
+  const clearAll = h('button', { type: 'button', class: 'btn tiny ghost', text: 'Clear' });
+  showAll.addEventListener('click', () => { const set = hiddenSet(); names.forEach(n => set.delete(n)); setHidden(set); });
+  clearAll.addEventListener('click', () => { const set = hiddenSet(); names.forEach(n => set.add(n)); setHidden(set); });
+
+  box.append(h('legend', { text: 'Compare on the graph' }),
+    h('div', { class: 'graph-picks' }, boxes.map(b => b.el)),
+    h('div', { class: 'graph-pick-actions' }, showAll, clearAll));
+  box.hidden = false;
+
+  // Tapping a name in the graph's own legend ticks / unticks the same box.
+  chart.options.plugins.legend.onClick = (e, item) => {
+    const ds = chart.data.datasets[item.datasetIndex];
+    const b = ds && boxes.find(x => x.name === graphGroup(ds));
+    if (b) { b.input.checked = !b.input.checked; b.input.dispatchEvent(new Event('change')); }
+  };
+  applyGraphVisibility(chart);
+}
+
 // Progress Pond block for History: trend graph, summary and hops for a date range.
 function renderPondSection(start, end) {
   const pond = window.ProgressPond;
@@ -1136,7 +1205,9 @@ function renderPondSection(start, end) {
   const section = h('div', { class: 'day-notes pond-history' }, h('h3', { text: 'Progress Pond' }));
   if (sum.hasData) {
     const canvas = h('canvas', { role: 'img', 'aria-label': 'Progress Pond trends for this period' });
-    section.append(h('div', { class: 'chart-container' }, h('div', { class: 'zoom-stage' }, canvas)),
+    const picker = h('fieldset', { class: 'graph-picker', hidden: true });
+    section.append(picker,
+      h('div', { class: 'chart-container' }, h('div', { class: 'zoom-stage' }, canvas)),
       h('p', { class: 'muted small chart-hint', text: 'Pinch the graph or use 🔍 to zoom from 10% to 500%. Drag to look around; double-tap to zoom.' }),
       h('ul', { class: 'pond-summary' }, sum.lines.map(line => h('li', { text: line }))));
     // Draw once the canvas is in the page so it gets its real size.
@@ -1144,6 +1215,7 @@ function renderPondSection(start, end) {
       if (!canvas.isConnected) return;
       if (historyChart) historyChart.destroy();
       historyChart = pond.renderRangeChart(canvas, start, end);
+      if (historyChart) buildGraphPicker(picker, historyChart);
     });
   }
   if (hops.completed.length) {
