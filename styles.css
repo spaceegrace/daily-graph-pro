@@ -628,3 +628,23 @@ html, body { touch-action: pan-x pan-y; }
 .pill.past { background: var(--accent-soft); color: var(--accent-text); }
 .pill.past::before { content: "🕰️ "; }
 #panel-today.past-day .task-day-card { border: 2px dashed var(--accent, #e88aa8); }
+
+/* Pop-out (full-screen) graph */
+body.popout-open { overflow: hidden; }
+.chart-popout { position: fixed; inset: 0; z-index: 1000; background: rgba(42, 26, 42, .55); display: flex; padding: 16px; }
+.chart-popout[hidden] { display: none; }
+.chart-popout-card {
+  flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 16px 14px;
+}
+.chart-popout-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.chart-popout-head h2 { margin: 0; font-size: 1.1rem; }
+.chart-popout-extras .graph-picker { margin: 10px 0 0; }
+.chart-popout-box.chart-container { flex: 1; height: auto; min-height: 220px; }
+.chart-popout-tip { display: none; }
+@media (max-width: 700px) {
+  .chart-popout { padding: 0; }
+  .chart-popout-card { border-radius: 0; padding: 10px 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .chart-popout-box.chart-container { height: auto; }
+}
+@media (max-width: 700px) and (orientation: portrait) { .chart-popout-tip { display: block; } }

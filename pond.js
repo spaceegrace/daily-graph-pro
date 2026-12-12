@@ -1292,6 +1292,9 @@ function renderInsightPanel() {
         if (pondChart) pondChart.destroy();
         applyChartTheme(isDarkMode());
         pondChart = new Chart(canvas.getContext("2d"), buildChartConfig(V(), false));
+        canvas._makeConfig = function () { return buildChartConfig(V(), false); };
+        var dateText = (document.getElementById("currentDate") || {}).textContent;
+        canvas._popoutTitle = "Pond Trends" + (dateText ? " · " + dateText : "");
         enableChartZoom(canvas);
     }
 
@@ -1310,7 +1313,7 @@ function renderInsightPanel() {
     // The levels the 🔍 buttons step through.
     var ZOOM_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5];
 
-    function enableChartZoom(canvas) {
+    function enableChartZoom(canvas, opts) {
         var stage = canvas.parentElement;
         var holder = stage && stage.parentElement;
         if (!stage || !holder || !stage.classList.contains("zoom-stage")) return;
@@ -1326,7 +1329,8 @@ function renderInsightPanel() {
             '<button type="button" class="zoom-btn" data-z="out" aria-label="Zoom out of the graph">🔍➖</button>' +
             '<span class="zoom-level" aria-live="polite">100%</span>' +
             '<button type="button" class="zoom-btn" data-z="in" aria-label="Zoom into the graph">🔍➕</button>' +
-            '<button type="button" class="zoom-btn zoom-reset-btn" data-z="reset" hidden>Reset</button>';
+            '<button type="button" class="zoom-btn zoom-reset-btn" data-z="reset" hidden>Reset</button>' +
+            (opts && opts.noPopout ? "" : '<button type="button" class="zoom-btn" data-z="popout" aria-label="Pop out the graph to full screen">⤢ Pop out</button>');
         holder.insertAdjacentElement("afterend", bar);
         var level = bar.querySelector(".zoom-level");
         var resetBtn = bar.querySelector("[data-z=reset]");
@@ -1408,6 +1412,7 @@ function renderInsightPanel() {
         bar.addEventListener("click", function (e) {
             var btn = e.target.closest("[data-z]");
             if (!btn) return;
+            if (btn.dataset.z === "popout") { openChartPopout(canvas, btn); return; }
             var c = centre();
             if (btn.dataset.z === "in") zoomTo(step(1), c[0], c[1]);
             else if (btn.dataset.z === "out") zoomTo(step(-1), c[0], c[1]);
@@ -1497,6 +1502,87 @@ function renderInsightPanel() {
         window.addEventListener("resize", function () { if (Math.abs(z.s - 1) > 0.001) apply(); });
 
         stage._zoom = { sharpen: sharpen, reset: reset };
+    }
+
+    /* ---------- Pop-out graph ----------
+       "⤢ Pop out" (next to the 🔍 buttons on every graph) opens a full-screen copy of
+       that graph, drawn fresh from the same data, with the same things shown or hidden.
+       It zooms like the others. Close with ✕, Esc, or by tapping outside on a computer.
+       Pages can hook in: canvas._makeConfig builds the graph, canvas._popoutTitle names it,
+       canvas._popoutExtras(chart, box) adds controls (History adds its compare boxes),
+       canvas._popoutClosed() runs on close. */
+    var popout = null;
+
+    function buildPopout() {
+        var el = document.createElement("div");
+        el.className = "chart-popout";
+        el.hidden = true;
+        el.setAttribute("role", "dialog");
+        el.setAttribute("aria-modal", "true");
+        el.setAttribute("aria-labelledby", "chartPopoutTitle");
+        el.innerHTML =
+            '<div class="chart-popout-card">' +
+            '<div class="chart-popout-head"><h2 id="chartPopoutTitle"></h2>' +
+            '<button type="button" class="zoom-btn chart-popout-close" aria-label="Close the full-screen graph">✕ Close</button></div>' +
+            '<div class="chart-popout-extras"></div>' +
+            '<div class="chart-container chart-popout-box"><div class="zoom-stage"><canvas role="img" aria-label="Full-screen graph"></canvas></div></div>' +
+            '<p class="muted small chart-hint chart-popout-tip">Tip: turn your phone sideways for a wider graph.</p>' +
+            '</div>';
+        document.body.appendChild(el);
+        var p = {
+            el: el,
+            title: el.querySelector("#chartPopoutTitle"),
+            extras: el.querySelector(".chart-popout-extras"),
+            canvas: el.querySelector("canvas"),
+            chart: null, source: null, opener: null
+        };
+        el.querySelector(".chart-popout-close").addEventListener("click", closeChartPopout);
+        el.addEventListener("click", function (e) { if (e.target === el) closeChartPopout(); });
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && !el.hidden) { e.preventDefault(); closeChartPopout(); }
+        });
+        return p;
+    }
+
+    function openChartPopout(source, opener) {
+        var src = Chart.getChart(source);
+        if (!src || !source._makeConfig) return;
+        if (!popout) popout = buildPopout();
+        if (popout.chart) { popout.chart.destroy(); popout.chart = null; }
+        popout.source = source;
+        popout.opener = opener;
+        popout.title.textContent = source._popoutTitle || source.getAttribute("aria-label") || "Graph";
+        popout.extras.innerHTML = "";
+        popout.el.hidden = false;
+        document.body.classList.add("popout-open");
+
+        applyChartTheme(isDarkMode());
+        var chart = new Chart(popout.canvas.getContext("2d"), source._makeConfig());
+        popout.chart = chart;
+        // Show and hide the same things as the graph it came from.
+        chart.data.datasets.forEach(function (ds, i) { chart.setDatasetVisibility(i, src.isDatasetVisible(i)); });
+        Object.keys(chart.options.scales).forEach(function (id) {
+            if (src.options.scales[id]) chart.options.scales[id].display = src.options.scales[id].display;
+        });
+        chart.options.plugins.legend.labels.font = { size: 13 };
+        chart.update("none");
+        if (source._popoutExtras) source._popoutExtras(chart, popout.extras);
+        enableChartZoom(popout.canvas, { noPopout: true });
+        var stage = popout.canvas.parentElement;
+        if (stage._zoom) stage._zoom.reset();
+        popout.el.querySelector(".chart-popout-close").focus();
+    }
+
+    function closeChartPopout() {
+        if (!popout || popout.el.hidden) return;
+        popout.el.hidden = true;
+        document.body.classList.remove("popout-open");
+        if (popout.chart) { popout.chart.destroy(); popout.chart = null; }
+        popout.extras.innerHTML = "";
+        var source = popout.source, opener = popout.opener;
+        popout.source = popout.opener = null;
+        if (source && source.isConnected && source._popoutClosed) source._popoutClosed();
+        if (opener && opener.isConnected) opener.focus();
     }
 
     /* ---------- Day helpers (used for the PDF report) ---------- */
@@ -1886,6 +1972,7 @@ function renderInsightPanel() {
         if (!hasData) return null;
         applyChartTheme(isDarkMode());
         var chart = new Chart(canvas.getContext("2d"), buildChartConfig(logs, startKey !== endKey));
+        canvas._makeConfig = function () { return buildChartConfig(logsBetween(startKey, endKey), startKey !== endKey); };
         enableChartZoom(canvas);
         return chart;
     }

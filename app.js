@@ -1183,6 +1183,7 @@ function buildGraphPicker(box, chart) {
     h('div', { class: 'graph-picks' }, boxes.map(b => b.el)),
     h('div', { class: 'graph-pick-actions' }, showAll, clearAll));
   box.hidden = false;
+  box._sync = () => { const set = hiddenSet(); boxes.forEach(b => { b.input.checked = !set.has(b.name); }); };
 
   // Tapping a name in the graph's own legend ticks / unticks the same box.
   chart.options.plugins.legend.onClick = (e, item) => {
@@ -1215,7 +1216,16 @@ function renderPondSection(start, end) {
       if (!canvas.isConnected) return;
       if (historyChart) historyChart.destroy();
       historyChart = pond.renderRangeChart(canvas, start, end);
-      if (historyChart) buildGraphPicker(picker, historyChart);
+      if (!historyChart) return;
+      buildGraphPicker(picker, historyChart);
+      canvas._popoutTitle = `Progress Pond · ${start === end ? formatLongDate(start) : `${formatShortDate(start)} – ${formatShortDate(end)}`}`;
+      // The full-screen graph gets the same compare boxes; changes there carry back here.
+      canvas._popoutExtras = (chart, extrasBox) => {
+        const p = h('fieldset', { class: 'graph-picker', hidden: true });
+        extrasBox.append(p);
+        buildGraphPicker(p, chart);
+      };
+      canvas._popoutClosed = () => { if (historyChart) applyGraphVisibility(historyChart); picker._sync && picker._sync(); };
     });
   }
   if (hops.completed.length) {
