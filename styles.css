@@ -281,6 +281,14 @@ section[aria-label="Evening Review"] .category-head h3::before { content: "🌙 
 .pond-history h3::before { content: "🪷 " !important; }
 .pond-summary { margin: 10px 0 0; padding-left: 20px; font-weight: 600; font-size: .92rem; }
 .pond-summary li { margin: 2px 0; }
+.graph-picker { border: 2px solid var(--border); border-radius: 14px; background: var(--soft); padding: 8px 12px 10px; margin: 0 0 10px; }
+.graph-picker legend { font-weight: 800; font-size: .9rem; padding: 0 6px; }
+.graph-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.graph-pick { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 2px solid var(--border); border-radius: 999px; background: var(--card); font-weight: 700; font-size: .85rem; cursor: pointer; }
+.graph-pick:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.graph-pick input { accent-color: var(--accent); margin: 0; }
+.graph-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; font-size: .7rem; line-height: 12px; text-align: center; }
+.graph-pick-actions { display: flex; gap: 6px; margin-top: 8px; }
 
 /* Summary */
 .summary-card { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
@@ -620,3 +628,23 @@ html, body { touch-action: pan-x pan-y; }
 .pill.past { background: var(--accent-soft); color: var(--accent-text); }
 .pill.past::before { content: "🕰️ "; }
 #panel-today.past-day .task-day-card { border: 2px dashed var(--accent, #e88aa8); }
+
+/* Pop-out (full-screen) graph */
+body.popout-open { overflow: hidden; }
+.chart-popout { position: fixed; inset: 0; z-index: 1000; background: rgba(42, 26, 42, .55); display: flex; padding: 16px; }
+.chart-popout[hidden] { display: none; }
+.chart-popout-card {
+  flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 16px 14px;
+}
+.chart-popout-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.chart-popout-head h2 { margin: 0; font-size: 1.1rem; }
+.chart-popout-extras .graph-picker { margin: 10px 0 0; }
+.chart-popout-box.chart-container { flex: 1; height: auto; min-height: 220px; }
+.chart-popout-tip { display: none; }
+@media (max-width: 700px) {
+  .chart-popout { padding: 0; }
+  .chart-popout-card { border-radius: 0; padding: 10px 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .chart-popout-box.chart-container { height: auto; }
+}
+@media (max-width: 700px) and (orientation: portrait) { .chart-popout-tip { display: block; } }
